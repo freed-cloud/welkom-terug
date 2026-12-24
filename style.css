@@ -67,3 +67,5 @@ table.grid input[type=checkbox]{width:auto}
 .order header{display:flex;justify-content:space-between;gap:1rem;font-weight:600}
 .order ul{margin:.4rem 0;padding-left:1.1rem}
 .empty{color:var(--muted);font-style:italic}
+.scroll{overflow-x:auto}
+@media(max-width:640px){#t-menu table.grid{min-width:560px}}

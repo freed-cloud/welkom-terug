@@ -1,0 +1,233 @@
+'use strict';
+// Tests in een echte browser (Chromium). Draaien: npm install, npx playwright install chromium, npm test
+const { test, before, after, beforeEach, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const ROOT = path.join(__dirname, '..');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+const KEY = 'welkomterug-v1';
+const DAG = 864e5;
+let server, browser, ctx, page, base, fouten;
+
+before(async () => {
+  server = http.createServer((req, res) => {
+    const file = path.join(ROOT, path.basename(req.url.split('?')[0]) || 'index.html');
+    if (!fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
+    let body = fs.readFileSync(file, 'utf8');
+    // Lokaal is er geen https; de rest van de CSP blijft gelijk
+    if (file.endsWith('.html')) body = body.replace('; upgrade-insecure-requests', '');
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'text/plain' }); res.end(body);
+  }).listen(0, '127.0.0.1');
+  await new Promise(r => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}/`;
+  browser = await chromium.launch();
+});
+after(async () => { await browser.close(); server.close(); });
+
+beforeEach(async () => {
+  ctx = await browser.newContext({ locale: 'nl-NL', timezoneId: 'Europe/Amsterdam' });
+  page = await ctx.newPage(); fouten = [];
+  page.setDefaultTimeout(5000);
+  page.on('pageerror', e => fouten.push(e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) fouten.push(m.text()); });
+  page.on('dialog', d => d.accept());
+  await page.clock.install({ time: new Date('2026-12-24T12:00:00+01:00') });
+  await page.goto(base);
+  await page.fill('#set-name', 'Café Test');
+  await page.fill('#set-pin', '482915'); await page.fill('#set-pin2', '482915');
+  await page.click('#set-go');
+  await scherm('welcome');
+});
+afterEach(async () => { await ctx.close(); assert.deepEqual(fouten, [], 'fouten in de pagina'); });
+
+const scherm = naam => page.waitForSelector(`#v-${naam}.active`);
+const db = () => page.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY);
+const tekst = id => page.textContent('#' + id);
+
+async function vulProfiel(naam, pin, wens = '') {
+  await page.click('#w-new');
+  await page.fill('#r-name', naam); await page.fill('#r-pin', pin); await page.fill('#r-pin2', pin);
+  await page.fill('#r-wish', wens); await page.check('#r-consent');
+  await page.click('#r-go');
+}
+async function profiel(naam, pin, wens) { await vulProfiel(naam, pin, wens); await scherm('menu'); }
+async function bestel(...gerechten) {
+  for (const g of gerechten) await page.click(`[aria-label="${g} toevoegen"]`);
+  await page.click('#m-order'); await scherm('done');
+  await page.click('#v-done [data-go]'); await scherm('welcome');
+}
+async function login(naam, pin) {
+  await page.fill('#w-name', naam); await page.fill('#w-pin', pin); await page.click('#w-login');
+  await page.waitForFunction(() => !document.getElementById('w-login').disabled);
+}
+async function personeel(tab) {
+  await page.click('#w-staff'); await page.fill('#s-pin', '482915'); await page.click('#s-go');
+  await scherm('staff'); await page.click(`.tabs [data-tab="${tab}"]`);
+}
+// fastForward kan niet meer dan ongeveer 24 dagen tegelijk
+async function dagenLater(n) { for (; n > 0; n -= 20) await page.clock.fastForward(Math.min(n, 20) * DAG); }
+const foutMelding = async (naam, pin) => { await login(naam, pin); return tekst('w-err'); };
+
+test('profiel maken, bestellen, terugkomen en hetzelfde bestellen', async () => {
+  await profiel('Sanne', '7302'); await bestel('Cappuccino', 'Tosti ham-kaas');
+  await login('sanne', '7302'); await scherm('back');
+  await page.click('#b-repeat'); await scherm('menu');
+  assert.equal((await tekst('m-total')).replace(/\s/g, ' '), '€ 8,90');
+  await page.click('#m-order'); await scherm('done');
+  assert.equal((await db()).queue.length, 2);
+});
+
+test('vaste wensen staan bij de bestelling in de keuken', async () => {
+  await profiel('Sanne', '7302', 'geen ui'); await bestel('Uitsmijter');
+  await personeel('orders');
+  assert.match(await tekst('o-list'), /geen ui/);
+});
+
+test('inloggen van de ene Jan zet de andere Jan niet op slot', async () => {
+  await profiel('Jan', '7302'); await page.click('#m-cancel'); await page.click('#b-out');
+  await profiel('Jan', '8514'); await page.click('#m-cancel'); await page.click('#b-out');
+  for (let i = 0; i < 6; i++) { await login('Jan', '8514'); await scherm('back'); await page.click('#b-out'); }
+  await login('Jan', '7302'); await scherm('back');
+});
+
+test('na 5 foute pogingen op slot, ook met de goede pincode', async () => {
+  await profiel('Sanne', '7302'); await page.click('#m-cancel'); await page.click('#b-out');
+  for (let i = 0; i < 5; i++) await login('Sanne', '9051');
+  await login('Sanne', '7302');
+  assert.ok(await page.isVisible('#v-welcome'));
+  await page.clock.fastForward(16 * 60000);
+  await login('Sanne', '7302'); await scherm('back');
+});
+
+test('melding verraadt niet of een naam bestaat, ook niet als het profiel op slot zit', async () => {
+  await profiel('Sanne', '7302'); await page.click('#m-cancel'); await page.click('#b-out');
+  for (let i = 0; i < 7; i++) {
+    assert.equal(await foutMelding('Sanne', '9051'), await foutMelding('Bestaatniet', '9051'), `poging ${i + 1}`);
+  }
+});
+
+test('een pincode raden via een nieuw profiel stopt na 5 pogingen', async () => {
+  await profiel('Sanne', '7302'); await page.click('#m-cancel'); await page.click('#b-out');
+  await page.clock.fastForward(16 * 60000);
+  for (const p of ['7401', '7402', '7403', '7404', '7405']) {
+    await profiel('Sanne', p); await page.click('#m-cancel'); await page.click('#b-out');
+  }
+  await vulProfiel('Sanne', '7302');
+  await page.waitForFunction(() => document.getElementById('r-err').textContent);
+  assert.doesNotMatch(await tekst('r-err'), /andere pincode/);
+  await page.click('#v-register [data-go]');
+  await profiel('Kees', '7302'); // een andere naam kan gewoon door
+  await page.click('#m-cancel'); await page.click('#b-out');
+  await page.clock.fastForward(16 * 60000);
+  await profiel('Sanne', '7406');
+});
+
+test('je eigen profiel verwijderen zet de raadlimiet niet terug', async () => {
+  for (const p of ['7401', '7402', '7403', '7404', '7405']) {
+    await profiel('Sanne', p); await page.click('#m-cancel'); await page.click('#b-data'); await page.click('#d-delete'); await scherm('welcome');
+  }
+  await vulProfiel('Sanne', '7406');
+  await page.waitForFunction(() => document.getElementById('r-err').textContent);
+  assert.match(await tekst('r-err'), /te veel profielen/);
+});
+
+test('twee keer snel tikken maakt maar een profiel', async () => {
+  await page.click('#w-new');
+  await page.fill('#r-name', 'Sanne'); await page.fill('#r-pin', '7302'); await page.fill('#r-pin2', '7302'); await page.check('#r-consent');
+  await page.evaluate(() => { const b = document.getElementById('r-go'); b.click(); b.click(); });
+  await scherm('menu'); await page.waitForTimeout(600);
+  assert.equal((await db()).guests.length, 1);
+});
+
+test('bewaartermijn werkt ook als de tablet nooit opnieuw start', async () => {
+  await profiel('Sanne', '7302'); await bestel('Koffie');
+  await dagenLater(181);
+  assert.equal((await db()).guests.length, 0);
+});
+
+test('inloggen telt als bezoek voor de bewaartermijn', async () => {
+  await profiel('Sanne', '7302'); await bestel('Koffie');
+  await dagenLater(170);
+  await login('Sanne', '7302'); await scherm('back'); await page.click('#b-out');
+  await dagenLater(20);
+  assert.equal((await db()).guests.length, 1);
+});
+
+test('profiel verwijderen haalt de naam ook uit de bestellingen', async () => {
+  await profiel('Sanne', '7302', 'geen ui'); await bestel('Koffie');
+  await login('Sanne', '7302'); await scherm('back');
+  await page.click('#b-data'); await page.click('#d-delete'); await scherm('welcome');
+  const d = await db();
+  assert.equal(d.queue.length, 1, 'de keuken houdt de bestelling');
+  assert.doesNotMatch(JSON.stringify([d.guests, d.queue]), /sanne/i);
+  await page.clock.fastForward(16 * 60000); // de raadlimiet onthoudt de naam een kwartier
+  assert.doesNotMatch(JSON.stringify(await db()), /sanne/i);
+});
+
+test('personeel verwijdert een profiel: naam ook uit de bestellingen', async () => {
+  await profiel('Sanne', '7302'); await bestel('Koffie');
+  await personeel('guests'); await page.click('#g-body button');
+  const d = await db();
+  assert.doesNotMatch(JSON.stringify([d.guests, d.queue]), /sanne/i);
+});
+
+test('gerecht niet beschikbaar: dat staat erbij, ook na opnieuw bestellen', async () => {
+  await profiel('Sanne', '7302'); await bestel('Koffie', 'Uitsmijter');
+  await personeel('menu');
+  await page.locator('#mm-body tr', { has: page.locator('input[type=checkbox]') }).nth(6).locator('input[type=checkbox]').uncheck();
+  await page.locator('#mm-body tr').nth(0).locator('button').click(); // Koffie helemaal van het menu
+  await page.click('#st-out');
+  await login('Sanne', '7302'); await scherm('back');
+  const vorige = await tekst('b-last');
+  assert.match(vorige, /Koffie \(nu niet beschikbaar\)/); assert.match(vorige, /Uitsmijter \(nu niet beschikbaar\)/);
+  await page.click('#b-repeat');
+  assert.match(await tekst('m-err'), /Koffie.*Uitsmijter/);
+});
+
+test('personeel: na 5 foute pincodes staat er meteen dat het op slot zit', async () => {
+  await page.click('#w-staff');
+  for (let i = 0; i < 5; i++) {
+    await page.fill('#s-pin', '111222'); await page.evaluate(() => { document.getElementById('s-err').textContent = ''; });
+    await page.click('#s-go'); await page.waitForFunction(() => document.getElementById('s-err').textContent);
+  }
+  assert.match(await tekst('s-err'), /15 minuten/);
+});
+
+test('instellingen: foute invoer staat in het rood, goede in het groen', async () => {
+  await personeel('settings');
+  await page.fill('#cfg-ret', '0'); await page.click('#cfg-save');
+  assert.match(await tekst('cfg-err'), /1 en 730/); assert.equal(await tekst('cfg-ok'), '');
+  await page.fill('#cfg-ret', '90'); await page.click('#cfg-save');
+  assert.equal(await tekst('cfg-err'), ''); assert.equal(await tekst('cfg-ok'), 'Opgeslagen.');
+});
+
+test('gegevens van een oudere versie blijven werken', async () => {
+  await profiel('Sanne', '7302'); await bestel('Koffie');
+  await page.evaluate(k => {
+    const d = JSON.parse(localStorage.getItem(k)); delete d.signups;
+    d.queue.forEach(o => { delete o.guestId; delete o.wishes; }); localStorage.setItem(k, JSON.stringify(d));
+  }, KEY);
+  await page.reload(); await scherm('welcome');
+  await personeel('orders'); assert.match(await tekst('o-list'), /Koffie/);
+});
+
+test('na 90 seconden stilte terug naar het begin, zonder resten van de gast', async () => {
+  await profiel('Sanne', '7302'); await page.click('#m-cancel');
+  await page.clock.fastForward(91000); await scherm('welcome');
+  assert.equal(await page.inputValue('#w-name'), '');
+});
+
+test('telefoonformaat: geen scherm loopt buiten beeld', async () => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await profiel('Sanne', '7302'); await bestel('Koffie');
+  await personeel('orders');
+  for (const t of ['orders', 'menu', 'guests', 'settings']) {
+    await page.click(`.tabs [data-tab="${t}"]`);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert.ok(over <= 0, `${t}: ${over}px te breed`);
+  }
+});

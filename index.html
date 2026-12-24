@@ -121,6 +121,7 @@
     <h1>Mijn gegevens</h1>
     <p>Dit is alles wat deze zaak over je bewaart. Je kunt het downloaden of je profiel direct verwijderen.</p>
     <div class="card"><dl id="d-list"></dl></div>
+    <p class="small">Let op: het bestand komt op deze tablet te staan. Vraag het personeel om het aan je te geven en daarna te wissen.</p>
     <div class="row-btns">
       <button class="btn" id="d-download">Download mijn gegevens</button>
       <button class="btn danger" id="d-delete">Verwijder mijn profiel</button>
@@ -154,7 +155,7 @@
     </nav>
     <div class="tab" id="t-orders"><div id="o-list"></div></div>
     <div class="tab" id="t-menu">
-      <table class="grid"><thead><tr><th>Gerecht</th><th>Categorie</th><th>Prijs (€)</th><th>Beschikbaar</th><th></th></tr></thead><tbody id="mm-body"></tbody></table>
+      <div class="scroll"><table class="grid"><thead><tr><th>Gerecht</th><th>Categorie</th><th>Prijs (€)</th><th>Beschikbaar</th><th></th></tr></thead><tbody id="mm-body"></tbody></table></div>
       <div class="add-row">
         <input id="mm-name" placeholder="Nieuw gerecht" maxlength="50">
         <input id="mm-cat" placeholder="Categorie" maxlength="30">
@@ -165,7 +166,7 @@
     </div>
     <div class="tab" id="t-guests">
       <p class="small">Profielen worden automatisch verwijderd als een gast <span id="g-ret"></span> dagen niet is geweest.</p>
-      <table class="grid"><thead><tr><th>Voornaam</th><th>Laatste bezoek</th><th>Bestellingen</th><th></th></tr></thead><tbody id="g-body"></tbody></table>
+      <div class="scroll"><table class="grid"><thead><tr><th>Voornaam</th><th>Laatste bezoek</th><th>Bestellingen</th><th></th></tr></thead><tbody id="g-body"></tbody></table></div>
     </div>
     <div class="tab" id="t-settings">
       <label for="cfg-name">Naam van de zaak</label>
@@ -173,6 +174,7 @@
       <label for="cfg-ret">Bewaartermijn gastprofielen (dagen)</label>
       <input id="cfg-ret" inputmode="numeric" maxlength="4">
       <button class="btn" id="cfg-save">Opslaan</button>
+      <p class="error" id="cfg-err"></p>
       <p class="ok" id="cfg-ok"></p>
       <h2>Alles wissen</h2>
       <p class="small">Verwijdert alle gasten, bestellingen, het menu en de instellingen van dit apparaat.</p>

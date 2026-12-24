@@ -18,7 +18,7 @@ In mijn tijd in de horeca zag ik het elke dag: vaste gasten bestellen steeds het
 1. Op de tablet bij de ingang vult de gast zijn voornaam en pincode in, of maakt een profiel aan (met toestemming).
 2. Het scherm toont *Welkom terug!*, de vorige bestelling, favorieten en vaste wensen ("koffie met havermelk").
 3. Met *Hetzelfde nog een keer* staat de bestelling direct klaar. Of de gast kiest iets anders uit het menu.
-4. De bestelling gaat naar het beheerscherm van de keuken.
+4. De bestelling gaat naar het beheerscherm van de keuken, met de vaste wensen erbij.
 5. Bestellen zonder profiel kan ook.
 
 **Voor het personeel** (achter een eigen pincode)
@@ -38,7 +38,8 @@ In mijn tijd in de horeca zag ik het elke dag: vaste gasten bestellen steeds het
 - Pincodes worden **nooit** opgeslagen, alleen een PBKDF2-SHA-256-hash met eigen salt per profiel (150.000 rondes).
 - Vergelijking van hashes in constante tijd.
 - Na 5 foute pogingen gaat een profiel of het beheerscherm 15 minuten op slot.
-- Geen hint of een naam bestaat ("we herkennen deze combinatie niet").
+- Hooguit 5 nieuwe profielen per voornaam per kwartier, zodat niemand via dat scherm pincodes kan raden.
+- Geen hint bij het inloggen of een naam bestaat of op slot zit ("we herkennen deze combinatie niet").
 - Zwakke pincodes (1111, 1234, 123456) worden geweigerd.
 - Strikte Content Security Policy, geen inline code, geen externe scripts, geen verbindingen naar buiten.
 - Alle invoer wordt als tekst weergegeven (bescherming tegen XSS) en ingekort tot een maximale lengte.
@@ -51,6 +52,17 @@ Meer details en bekende beperkingen: [SECURITY.md](SECURITY.md)
 - Web Crypto API voor het hashen van pincodes
 - `localStorage` als opslag in deze demo
 - Gehost via GitHub Pages
+
+## Testen
+De app zelf heeft geen packages nodig, alleen de tests:
+
+```
+npm install
+npx playwright install chromium
+npm test
+```
+
+De tests lopen in een echte browser door bestellen, inloggen, de lockout, de bewaartermijn en het verwijderen van een profiel.
 
 ## Status en roadmap
 Dit is een **werkende demo op één apparaat**. Voor gebruik in een echte zaak zijn deze stappen nodig:
