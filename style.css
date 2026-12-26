@@ -69,3 +69,4 @@ table.grid input[type=checkbox]{width:auto}
 .empty{color:var(--muted);font-style:italic}
 .scroll{overflow-x:auto}
 @media(max-width:640px){#t-menu table.grid{min-width:560px}}
+.order .btn,#st-notice .btn{margin:.5rem .4rem 0 0}

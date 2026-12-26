@@ -231,3 +231,155 @@ test('telefoonformaat: geen scherm loopt buiten beeld', async () => {
     assert.ok(over <= 0, `${t}: ${over}px te breed`);
   }
 });
+
+// ---------- Opslag die beschadigd, vol of gedeeld is ----------
+const zetOpslag = (tekst) => page.evaluate(([k, t]) => localStorage.setItem(k, t), [KEY, tekst]);
+// Doet alsof de opslag vol is: schrijven mislukt, lezen gaat door
+const opslagVol = () => page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('vol', 'QuotaExceededError'); }; });
+
+test('beschadigde opslag: melding, en niets wordt overschreven', async () => {
+  await profiel('Sanne', '7302'); await bestel('Koffie');
+  const heel = JSON.stringify(await db());
+  for (const kapot of [heel.slice(0, 200), '[]', '"x"', '{"settings":null,"menu":[],"guests":[{"name":"Sanne"}],"queue":[]}', '{"settings":{"name":"X"},"menu":[]}']) {
+    await zetOpslag(kapot);
+    await page.reload(); await scherm('broken');
+    await page.clock.fastForward(5 * 60000);
+    assert.ok(await page.isVisible('#v-broken'));
+    assert.equal(await page.evaluate(k => localStorage.getItem(k), KEY), kapot);
+  }
+  await zetOpslag(heel); await page.click('#x-retry'); await scherm('welcome');
+  await login('Sanne', '7302'); await scherm('back');
+});
+
+test('beschadigde opslag: wissen en opnieuw instellen kan', async () => {
+  await zetOpslag('{kapot'); await page.reload(); await scherm('broken');
+  await page.click('#x-wipe'); await scherm('setup');
+});
+
+test('een paar beschadigde regels: de rest blijft werken en het personeel ziet het', async () => {
+  await profiel('Sanne', '7302'); await bestel('Koffie');
+  const d = await db();
+  d.guests.push({ name: 'Kapot' }, null); d.queue.push({ id: 'x' }); d.menu.push({ id: 'y', name: 'Zonder prijs' });
+  await zetOpslag(JSON.stringify(d)); await page.reload(); await scherm('welcome');
+  await personeel('orders');
+  assert.match(await tekst('st-notice-txt'), /4 beschadigde regels/);
+  for (const t of ['menu', 'guests', 'settings', 'orders']) await page.click(`.tabs [data-tab="${t}"]`);
+  await page.click('#st-notice-ok');
+  assert.ok(!(await page.isVisible('#st-notice')));
+  await page.reload(); await scherm('welcome'); await personeel('orders');
+  assert.ok(!(await page.isVisible('#st-notice')));
+  await page.click('#st-out'); await login('Sanne', '7302'); await scherm('back');
+});
+
+test('opslag vol: geen Bedankt, en de bestelling blijft staan om opnieuw te proberen', async () => {
+  await profiel('Sanne', '7302'); await page.click('[aria-label="Koffie toevoegen"]');
+  await opslagVol(); await page.click('#m-order');
+  assert.ok(await page.isVisible('#v-menu'));
+  assert.match(await tekst('m-err'), /niet doorgegeven/);
+  assert.match(await tekst('m-cart'), /Koffie/);
+  await page.click('#m-cancel'); await scherm('back');
+  assert.ok(!(await page.isVisible('#b-last-card')), 'mislukte bestelling telt niet als vorige bestelling');
+});
+
+test('opslag vol: geen half profiel', async () => {
+  await opslagVol(); await vulProfiel('Sanne', '7302');
+  await page.waitForFunction(() => document.getElementById('r-err').textContent);
+  assert.match(await tekst('r-err'), /lukt nu niet/);
+  await page.click('#v-register [data-go]');
+  assert.match(await foutMelding('Sanne', '7302'), /herkennen deze combinatie niet/);
+});
+
+test('opslag vol door afgehandelde bestellingen: die maken plaats', async () => {
+  await page.click('#w-anon'); await bestel('Koffie');
+  await personeel('orders'); await page.click('#o-list button:has-text("Afgehandeld")'); await page.click('#st-out');
+  await page.evaluate(() => {
+    const echt = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (v.includes('afgehaald')) throw new DOMException('vol', 'QuotaExceededError'); return echt.call(this, k, v); };
+  });
+  await page.click('#w-anon'); await bestel('Thee');
+  assert.deepEqual((await db()).queue.map(o => o.items[0].name), ['Thee']);
+});
+
+test('bewaartermijn korter: eerst vragen hoeveel profielen er weg gaan', async () => {
+  await profiel('Sanne', '7302'); await bestel('Koffie');
+  await dagenLater(40);
+  await personeel('settings');
+  page.removeAllListeners('dialog');
+  let vraag = '';
+  page.once('dialog', d => { vraag = d.message(); d.dismiss(); });
+  await page.fill('#cfg-ret', '30'); await page.click('#cfg-save');
+  assert.match(vraag, /1 gastprofiel/);
+  let d = await db();
+  assert.equal(d.guests.length, 1); assert.equal(d.settings.retentionDays, 180); assert.equal(await tekst('cfg-ok'), '');
+  page.once('dialog', x => x.accept());
+  await page.click('#cfg-save');
+  d = await db();
+  assert.equal(d.guests.length, 0); assert.equal(d.settings.retentionDays, 30);
+});
+
+test('bewaartermijn langer: geldt niet voor gasten die voor korter toestemming gaven', async () => {
+  await profiel('Sanne', '7302'); await bestel('Koffie');
+  await personeel('settings'); await page.fill('#cfg-ret', '700'); await page.click('#cfg-save'); await page.click('#st-out');
+  await profiel('Kees', '7302'); await bestel('Koffie');
+  await dagenLater(181);
+  assert.deepEqual((await db()).guests.map(g => g.name), ['Kees']);
+});
+
+test('bewaartermijn: onzin wordt geweigerd', async () => {
+  await personeel('settings');
+  for (const x of ['90x', '1,5', '', '731']) {
+    await page.fill('#cfg-ret', x); await page.click('#cfg-save');
+    assert.match(await tekst('cfg-err'), /1 en 730/, x);
+  }
+  assert.equal((await db()).settings.retentionDays, 180);
+});
+
+test('een lege of ongeldige prijs wordt nooit 0 euro', async () => {
+  await personeel('menu');
+  await page.fill('#mm-name', 'Pannenkoek'); await page.fill('#mm-cat', 'Lunch'); await page.click('#mm-add');
+  assert.match(await tekst('mm-err'), /geldige prijs/);
+  const prijs = page.locator('#mm-body tr').nth(0).locator('input').nth(2);
+  for (const x of ['', 'abc', '1e2', '-3']) {
+    await prijs.fill(x); await prijs.blur();
+    assert.equal((await db()).menu[0].price, 2.9, x); assert.equal(await prijs.inputValue(), '2,90');
+    assert.match(await tekst('mm-err'), /geldige prijs/);
+  }
+  await prijs.fill('€ 3,10'); await prijs.blur();
+  assert.equal((await db()).menu[0].price, 3.1); assert.equal(await tekst('mm-err'), '');
+  assert.equal((await db()).menu.length, 11);
+});
+
+test('personeel: leeg veld of dubbel tikken telt niet als foute poging', async () => {
+  await page.click('#w-staff');
+  for (let i = 0; i < 6; i++) await page.click('#s-go');
+  assert.match(await tekst('s-err'), /6 cijfers/);
+  await page.fill('#s-pin', '482915');
+  await page.evaluate(() => { const b = document.getElementById('s-go'); b.click(); b.click(); });
+  await scherm('staff');
+  assert.equal((await db()).settings.tries, 0);
+});
+
+test('weggetikt tijdens het controleren: je komt niet alsnog in het beheer of in een profiel', async () => {
+  await page.click('#w-staff'); await page.fill('#s-pin', '482915');
+  await page.evaluate(() => { document.getElementById('s-go').click(); document.querySelector('#v-staff-login [data-go]').click(); });
+  await page.waitForTimeout(600); assert.ok(await page.isVisible('#v-welcome'));
+  await page.click('#w-new');
+  await page.fill('#r-name', 'Sanne'); await page.fill('#r-pin', '7302'); await page.fill('#r-pin2', '7302'); await page.check('#r-consent');
+  await page.evaluate(() => { document.getElementById('r-go').click(); document.querySelector('#v-register [data-go]').click(); });
+  await page.waitForTimeout(600); assert.ok(await page.isVisible('#v-welcome'));
+  assert.equal((await db()).guests.length, 0);
+});
+
+test('keuken in een tweede tabblad: bestellingen komen binnen en er gaat niets verloren', async () => {
+  const gast = page;
+  const keuken = await ctx.newPage(); keuken.on('dialog', d => d.accept());
+  await keuken.goto(base); await keuken.click('#w-staff'); await keuken.fill('#s-pin', '482915'); await keuken.click('#s-go');
+  await keuken.waitForSelector('#v-staff.active');
+  await gast.click('#w-anon'); await bestel('Koffie');
+  await keuken.waitForSelector('#o-list .order');
+  await keuken.click('#o-list button:has-text("In bereiding")');
+  await gast.waitForTimeout(200);
+  await gast.click('#w-anon'); await bestel('Thee');
+  const q = (await db()).queue;
+  assert.deepEqual(q.map(o => o.items[0].name + ':' + o.status), ['Koffie:bezig', 'Thee:nieuw']);
+});

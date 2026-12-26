@@ -15,11 +15,19 @@ Bovenste open taak eerst. Afgevinkt = klaar en in een pull request.
 
 ## 2. Betrouwbaarheid
 
-- [ ] Beschadigde opslag: de app begint dan opnieuw bij instellen en overschrijft alles, zonder melding.
-- [ ] Opslag vol: de gast krijgt een melding, maar daarna toch Bedankt.
-- [ ] Bewaartermijn korter zetten verwijdert meteen profielen, zonder te vragen hoeveel.
+- [x] Beschadigde opslag: de app begon opnieuw bij instellen en overschreef alles, zonder melding. Nu een eigen scherm en er wordt niets overschreven. Losse beschadigde regels worden overgeslagen, met een melding in Beheer.
+- [x] Opslag vol: de gast kreeg een melding, maar daarna toch Bedankt. Nu blijft de bestelling staan met uitleg.
+- [x] Bewaartermijn korter zetten verwijderde meteen profielen, zonder te vragen hoeveel.
+- [x] Bewaartermijn langer zetten gold ook voor gasten die voor een kortere termijn toestemming gaven.
+- [x] Gerecht zonder prijs werd 0 euro.
+- [x] Leeg veld of dubbel tikken bij de personeelspincode telde als foute poging.
+- [x] Twee tabbladen (gast en keuken) overschreven elkaars bestellingen.
+- [x] Op Terug tikken tijdens het controleren van een pincode: je kwam toch in het beheer of kreeg toch een profiel.
+- [ ] Profielen van voor deze versie weten niet voor welke termijn de gast toestemming gaf. Daarvoor geldt de ingestelde termijn.
+- [ ] Een andere browser op dezelfde tablet, of een tweede apparaat, ziet de bestellingen niet. Dat kan pas met een backend.
 
 ## 3. Afwerking
 
 - [x] Telefoon: het menubeheer liep buiten beeld.
+- [ ] Een gast kan vaste wensen niet zelf aanpassen, alleen het profiel verwijderen en opnieuw maken. Freddy: toevoegen? De AVG geeft gasten recht op correctie.
 - [ ] Roadmap in de README (backend, kassakoppeling, talen, allergenen) zijn nieuwe functies: keuze van Freddy.
