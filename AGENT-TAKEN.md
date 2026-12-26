@@ -1,0 +1,33 @@
+# Taken voor de verbeter-agent (Welkom Terug)
+
+Bovenste open taak eerst. Afgevinkt = klaar en in een pull request.
+
+## 1. Kapot of onjuist
+
+- [x] Vaste wensen ("geen ui") kwamen niet op het keukenscherm.
+- [x] Profielen werden alleen bij het opstarten opgeruimd. Een tablet die aan blijft staan bewaarde ze voor altijd.
+- [x] Pincode raden kon onbeperkt via Ik ben nieuw, langs de lockout heen.
+- [x] De melding bij te veel pogingen verraadde dat een naam bestaat, terwijl SECURITY.md zei van niet.
+- [x] Twee gasten met dezelfde voornaam: de een zette de ander op slot door gewoon in te loggen.
+- [x] Na verwijderen van een profiel bleef de naam in de bestellingen staan.
+- [x] Snel dubbel tikken op Profiel aanmaken gaf twee profielen.
+- [x] Hetzelfde nog een keer liet gerechten die er niet meer zijn stil weg.
+
+## 2. Betrouwbaarheid
+
+- [x] Beschadigde opslag: de app begon opnieuw bij instellen en overschreef alles, zonder melding. Nu een eigen scherm en er wordt niets overschreven. Losse beschadigde regels worden overgeslagen, met een melding in Beheer.
+- [x] Opslag vol: de gast kreeg een melding, maar daarna toch Bedankt. Nu blijft de bestelling staan met uitleg.
+- [x] Bewaartermijn korter zetten verwijderde meteen profielen, zonder te vragen hoeveel.
+- [x] Bewaartermijn langer zetten gold ook voor gasten die voor een kortere termijn toestemming gaven.
+- [x] Gerecht zonder prijs werd 0 euro.
+- [x] Leeg veld of dubbel tikken bij de personeelspincode telde als foute poging.
+- [x] Twee tabbladen (gast en keuken) overschreven elkaars bestellingen.
+- [x] Op Terug tikken tijdens het controleren van een pincode: je kwam toch in het beheer of kreeg toch een profiel.
+- [ ] Profielen van voor deze versie weten niet voor welke termijn de gast toestemming gaf. Daarvoor geldt de ingestelde termijn.
+- [ ] Een andere browser op dezelfde tablet, of een tweede apparaat, ziet de bestellingen niet. Dat kan pas met een backend.
+
+## 3. Afwerking
+
+- [x] Telefoon: het menubeheer liep buiten beeld.
+- [ ] Een gast kan vaste wensen niet zelf aanpassen, alleen het profiel verwijderen en opnieuw maken. Freddy: toevoegen? De AVG geeft gasten recht op correctie.
+- [ ] Roadmap in de README (backend, kassakoppeling, talen, allergenen) zijn nieuwe functies: keuze van Freddy.

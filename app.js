@@ -25,13 +25,50 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
 
   // ---------- Opslag ----------
   let db;
-  const blank = () => ({ settings: null, menu: [], guests: [], queue: [] });
+  let broken = false; // opslag niet te lezen: niets overschrijven tot het personeel kiest
+  const blank = () => ({ settings: null, menu: [], guests: [], queue: [], signups: [] });
+  const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  const isStr = x => typeof x === 'string' && x !== '';
+  const isDate = x => isStr(x) && !Number.isNaN(new Date(x).getTime());
+  const isHash = x => isObj(x) && [x.hash, x.salt].every(v => isStr(v) && /^[A-Za-z0-9+/]+=*$/.test(v));
+  const isDays = n => Number.isInteger(n) && n >= 1 && n <= 730;
+  const okItems = x => Array.isArray(x) && x.every(i => isObj(i) && isStr(i.name) && i.qty > 0);
+  const okRow = {
+    menu: m => isObj(m) && isStr(m.id) && isStr(m.name) && isStr(m.cat) && Number.isFinite(m.price),
+    guests: g => isObj(g) && isStr(g.id) && isStr(g.name) && isStr(g.key) && isHash(g.pin)
+      && [g.createdAt, g.consentAt, g.lastVisit].every(isDate) && Array.isArray(g.orders) && g.orders.every(o => isObj(o) && okItems(o.items)),
+    queue: o => isObj(o) && isStr(o.id) && isStr(o.guest) && isStr(o.status) && isDate(o.at) && okItems(o.items),
+    signups: x => isObj(x) && isStr(x.key) && Number.isFinite(x.at)
+  };
   function load() {
-    try { db = JSON.parse(localStorage.getItem(KEY)) || blank(); } catch (e) { db = blank(); }
-    if (!db || typeof db !== 'object') db = blank();
-    ['menu', 'guests', 'queue'].forEach(k => { if (!Array.isArray(db[k])) db[k] = []; });
+    db = blank(); broken = false;
+    let d;
+    try { const raw = localStorage.getItem(KEY); if (raw === null) return; d = JSON.parse(raw); } catch (e) { broken = true; return; }
+    if (!isObj(d)) { broken = true; return; }
+    const lists = Object.keys(okRow);
+    if (!isObj(d.settings)) { broken = lists.some(k => Array.isArray(d[k]) && d[k].length) || d.settings !== null; return; }
+    if (!isStr(d.settings.name) || !isHash(d.settings.staff)) { broken = true; return; }
+    if (!isDays(d.settings.retentionDays)) d.settings.retentionDays = 180;
+    // Losse beschadigde regels overslaan, zodat de rest blijft werken. Het personeel ziet hoeveel.
+    let skipped = 0;
+    lists.forEach(k => {
+      const all = Array.isArray(d[k]) ? d[k] : [];
+      d[k] = all.filter(okRow[k]); skipped += all.length - d[k].length;
+    });
+    if (skipped) d.skipped = (d.skipped || 0) + skipped;
+    db = d;
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { alert('Opslaan lukt niet op dit apparaat.'); } }
+  // Geeft terug of het gelukt is. Zonder quiet krijgt de gebruiker hier zelf een melding.
+  function save(quiet) {
+    if (broken) return false;
+    const write = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); return true; } catch (e) { return false; } };
+    if (write()) return true;
+    // Vol: afgehandelde bestellingen zijn niet meer nodig, dus die maken eerst plaats
+    db.queue = db.queue.filter(o => o.status !== 'afgehaald');
+    if (write()) return true;
+    if (!quiet) alert('Opslaan lukt niet op dit apparaat. Deze wijziging is weg zodra de app opnieuw start.');
+    return false;
+  }
 
   // ---------- Hulpjes ----------
   const $ = id => document.getElementById(id);
@@ -74,6 +111,8 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
   let guest = null;   // ingelogde gast (of {anon:true})
   let cart = [];
   let staffOpen = false;
+  let agreedDays = 180; // bewaartermijn die de nieuwe gast in beeld heeft
+  const onView = v => $('v-' + v).classList.contains('active');
   function go(view) {
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'v-' + view));
     document.querySelectorAll('.error, .ok').forEach(e => { e.textContent = ''; });
@@ -95,7 +134,7 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
   function resetIdle() {
     clearTimeout(idleTimer);
     const active = document.querySelector('.view.active');
-    if (!active || ['v-welcome', 'v-setup'].includes(active.id)) return;
+    if (!active || ['v-welcome', 'v-setup', 'v-broken'].includes(active.id)) return;
     const secs = staffOpen ? STAFF_IDLE_SECONDS : (active.id === 'v-done' ? 8 : IDLE_SECONDS);
     idleTimer = setTimeout(logout, secs * 1000);
   }
@@ -108,16 +147,24 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     if (!isPin(p1, 6)) return ($('set-err').textContent = 'De pincode moet uit 6 cijfers bestaan.');
     if (weakPin(p1)) return ($('set-err').textContent = 'Kies een minder voorspelbare pincode.');
     if (p1 !== p2) return ($('set-err').textContent = 'De pincodes zijn niet gelijk.');
-    const pin = await hashPin(p1);
+    $('set-go').disabled = true;
+    let pin;
+    try { pin = await hashPin(p1); } finally { $('set-go').disabled = false; }
     db.settings = { name, staff: pin, retentionDays: 180, tries: 0, lockedUntil: 0 };
     db.menu = DEMO_MENU.map(([n, c, p]) => ({ id: uid(), name: n, cat: c, price: p, available: true }));
-    save(); logout();
+    if (!save(true)) { db = blank(); return ($('set-err').textContent = 'Opslaan lukt niet op dit apparaat. Controleer of de browser opslag toestaat en of er ruimte vrij is.'); }
+    logout();
   });
+
+  // ---------- Opslag beschadigd ----------
+  $('x-retry').addEventListener('click', start);
+  $('x-wipe').addEventListener('click', wipe);
 
   // ---------- Welkom en inloggen ----------
   function renderWelcome() {
     // privacy: op het beginscherm staat nooit nog iets van de vorige gast
     guest = null; cart = []; staffOpen = false;
+    if (purge()) save(true); // een tablet staat weken aan, dus niet alleen bij het opstarten
     document.querySelectorAll('input').forEach(i => { if (i.type === 'checkbox') i.checked = false; else i.value = ''; });
     $('w-place').textContent = db.settings ? db.settings.name : '';
   }
@@ -127,22 +174,26 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     if (!key || !isPin(pin, 4)) return ($('w-err').textContent = 'Vul je voornaam en je pincode van 4 cijfers in.');
     $('w-login').disabled = true;
     try {
-      const candidates = db.guests.filter(g => g.key === key);
       const now = Date.now();
-      for (const g of candidates) {
-        if (g.lockedUntil > now) continue;
-        if (await checkPin(pin, g.pin)) {
-          g.tries = 0; save();
-          guest = g; go('back'); return;
-        }
+      const candidates = db.guests.filter(g => g.key === key && !(g.lockedUntil > now));
+      let match = null;
+      for (const g of candidates) if (await checkPin(pin, g.pin)) { match = g; break; }
+      if (!onView('welcome')) return; // intussen op iets anders getikt
+      match = match && db.guests.find(g => g.id === match.id); // een ander tabblad kan de gegevens ververst hebben
+      if (match) {
+        match.tries = 0; match.lastVisit = new Date().toISOString(); save(true);
+        guest = match; go('back'); return;
+      }
+      // Pas tellen als niemand past: anders zet de ene Jan de andere Jan op slot
+      const ids = candidates.map(g => g.id);
+      db.guests.filter(g => ids.includes(g.id)).forEach(g => {
         g.tries = (g.tries || 0) + 1;
         if (g.tries >= MAX_TRIES) { g.lockedUntil = now + LOCK_MINUTES * 60000; g.tries = 0; }
-      }
-      save();
-      const locked = candidates.some(g => g.lockedUntil > now);
-      $('w-err').textContent = locked
-        ? `Te veel foute pogingen. Probeer het over ${LOCK_MINUTES} minuten opnieuw of vraag het personeel.`
-        : 'We herkennen deze combinatie niet. Controleer je voornaam en pincode.'; // geen hint of de naam bestaat
+      });
+      if (candidates.length) save(true);
+      else await hashPin(pin); // even lang rekenen als bij een bekende naam
+      // Altijd dezelfde melding: geen hint of de naam bestaat of op slot zit
+      $('w-err').textContent = `We herkennen deze combinatie niet. Controleer je voornaam en pincode. Na ${MAX_TRIES} foute pogingen moet je ${LOCK_MINUTES} minuten wachten, of vraag het personeel.`;
     } finally { $('w-login').disabled = false; $('w-pin').value = ''; }
   });
   $('w-pin').addEventListener('keydown', e => { if (e.key === 'Enter') $('w-login').click(); });
@@ -152,8 +203,8 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
 
   // ---------- Registreren ----------
   function renderRegister() {
-    const days = db.settings ? db.settings.retentionDays : 180;
-    $('r-consent-txt').textContent = `Ik geef ${db.settings ? db.settings.name : 'deze zaak'} toestemming om mijn voornaam, vaste wensen en bestellingen te bewaren. Ben ik ${days} dagen niet geweest, dan wordt mijn profiel automatisch verwijderd. Ik kan het altijd zelf inzien en verwijderen.`;
+    agreedDays = db.settings ? db.settings.retentionDays : 180;
+    $('r-consent-txt').textContent = `Ik geef ${db.settings ? db.settings.name : 'deze zaak'} toestemming om mijn voornaam, vaste wensen en bestellingen te bewaren. Ben ik ${agreedDays} dagen niet geweest, dan wordt mijn profiel automatisch verwijderd. Ik kan het altijd zelf inzien en verwijderen.`;
   }
   $('r-go').addEventListener('click', async () => {
     const name = clean(val('r-name'), 40), p1 = val('r-pin'), p2 = val('r-pin2');
@@ -162,16 +213,31 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     if (weakPin(p1)) return ($('r-err').textContent = 'Kies een minder voorspelbare pincode, dus niet 1111 of 1234.');
     if (p1 !== p2) return ($('r-err').textContent = 'De pincodes zijn niet gelijk.');
     if (!$('r-consent').checked) return ($('r-err').textContent = 'Zonder toestemming kunnen we geen profiel bewaren. Je kunt ook zonder profiel bestellen.');
-    // dezelfde naam + pincode zou inloggen onduidelijk maken
-    for (const g of db.guests.filter(g => g.key === nameKey(name))) {
-      if (await checkPin(p1, g.pin)) return ($('r-err').textContent = 'Kies een andere pincode.');
-    }
+    const key = nameKey(name);
     $('r-go').disabled = true;
-    const pin = await hashPin(p1);
-    const now = new Date().toISOString();
-    guest = { id: uid(), name, key: nameKey(name), pin, wishes: clean(val('r-wish'), 120), createdAt: now, lastVisit: now, consentAt: now, orders: [], tries: 0, lockedUntil: 0 };
-    db.guests.push(guest); save();
-    $('r-go').disabled = false;
+    try {
+      // Via dit scherm kun je anders eindeloos pincodes van een ander raden ("Kies een andere pincode" = raak).
+      // Daarom per naam hetzelfde maximum als bij inloggen, of de naam nu bestaat of niet.
+      purge();
+      if (db.signups.filter(s => s.key === key).length >= MAX_TRIES) {
+        save(true);
+        return ($('r-err').textContent = `Er zijn net te veel profielen met deze naam geprobeerd. Wacht ${LOCK_MINUTES} minuten, of bestel zonder profiel.`);
+      }
+      db.signups.push({ key, at: Date.now() }); save(true);
+      // dezelfde naam + pincode zou inloggen onduidelijk maken
+      for (const g of db.guests.filter(g => g.key === key)) {
+        if (await checkPin(p1, g.pin)) return ($('r-err').textContent = 'Kies een andere pincode.');
+      }
+      const pin = await hashPin(p1);
+      if (!onView('register')) return; // intussen op Terug getikt: dan geen profiel
+      const now = new Date().toISOString();
+      guest = { id: uid(), name, key, pin, wishes: clean(val('r-wish'), 120), createdAt: now, lastVisit: now, consentAt: now, consentDays: agreedDays, orders: [], tries: 0, lockedUntil: 0 };
+      db.guests.push(guest);
+      if (!save(true)) {
+        db.guests = db.guests.filter(g => g !== guest); guest = null;
+        return ($('r-err').textContent = 'Een profiel maken lukt nu niet, want opslaan op deze tablet gaat niet. Vraag het personeel, of bestel zonder profiel.');
+      }
+    } finally { $('r-go').disabled = false; }
     cart = []; go('menu');
   });
 
@@ -190,7 +256,7 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     if (last) {
       last.items.forEach(i => {
         const m = db.menu.find(x => x.id === i.id);
-        const label = `${i.qty}× ${m ? m.name : i.name}` + (m && !m.available ? ' (nu niet beschikbaar)' : '');
+        const label = `${i.qty}× ${m ? m.name : i.name}` + (!m || !m.available ? ' (nu niet beschikbaar)' : '');
         $('b-last').append(h('li', null, h('span', null, label)));
       });
     }
@@ -201,9 +267,14 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
   }
   $('b-repeat').addEventListener('click', () => {
     const last = guest && guest.orders[guest.orders.length - 1];
+    const missing = [];
     cart = [];
-    if (last) last.items.forEach(i => { const m = db.menu.find(x => x.id === i.id && x.available); if (m) cart.push({ id: m.id, qty: i.qty }); });
+    if (last) last.items.forEach(i => {
+      const m = db.menu.find(x => x.id === i.id);
+      if (m && m.available) cart.push({ id: m.id, qty: i.qty }); else missing.push(m ? m.name : i.name);
+    });
     go('menu');
+    if (missing.length) $('m-err').textContent = `Nu niet beschikbaar: ${missing.join(', ')}.`;
     if (last && last.note) $('m-note').value = last.note;
   });
   $('b-menu').addEventListener('click', () => { cart = []; go('menu'); });
@@ -240,13 +311,21 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     const items = cart.map(c => { const m = db.menu.find(x => x.id === c.id); return { id: m.id, name: m.name, qty: c.qty, price: m.price }; });
     const note = clean(val('m-note'), 140);
     const at = new Date().toISOString();
-    db.queue.push({ id: uid(), guest: guest && !guest.anon ? guest.name : 'Gast', items, note, at, status: 'nieuw' });
-    if (guest && !guest.anon) {
-      guest.orders.push({ at, items: items.map(({ id, name, qty }) => ({ id, name, qty })), note });
-      guest.orders = guest.orders.slice(-30); // niet meer bewaren dan nodig
+    const known = guest && !guest.anon;
+    const order = { id: uid(), guest: known ? guest.name : 'Gast', guestId: known ? guest.id : null, wishes: known ? guest.wishes : '', items, note, at, status: 'nieuw' };
+    const before = known && { orders: guest.orders, lastVisit: guest.lastVisit };
+    db.queue.push(order);
+    if (known) {
+      // niet meer bewaren dan nodig
+      guest.orders = [...guest.orders, { at, items: items.map(({ id, name, qty }) => ({ id, name, qty })), note }].slice(-30);
       guest.lastVisit = at;
     }
-    save(); cart = []; guest = null; go('done');
+    if (!save(true)) { // nooit Bedankt zeggen als de keuken niets krijgt
+      db.queue = db.queue.filter(o => o !== order);
+      if (known) Object.assign(guest, before);
+      return ($('m-err').textContent = 'Je bestelling is niet doorgegeven, want opslaan op deze tablet lukt niet. Bestel bij het personeel.');
+    }
+    cart = []; guest = null; go('done');
   });
 
   // ---------- Inzage en verwijderen ----------
@@ -254,31 +333,51 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     if (!guest || guest.anon) return go('welcome');
     const rows = [
       ['Voornaam', guest.name], ['Profiel aangemaakt', fmtDate(guest.createdAt)], ['Toestemming gegeven', fmtDate(guest.consentAt)],
-      ['Laatste bezoek', fmtDate(guest.lastVisit)], ['Vaste wensen', guest.wishes || '–'], ['Aantal bewaarde bestellingen', guest.orders.length],
+      ['Laatste bezoek', fmtDate(guest.lastVisit)], ['Verwijderd na', `${keepDays(guest)} dagen zonder bezoek`], ['Vaste wensen', guest.wishes || '–'], ['Aantal bewaarde bestellingen', guest.orders.length],
       ['Pincode', 'Niet opgeslagen. We bewaren alleen een versleutelde controlewaarde.']
     ];
     $('d-list').replaceChildren(...rows.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, String(v))]));
   }
+  // Profiel weg = naam en wensen ook uit de bestellingen. De keuken houdt alleen wat er gemaakt moet worden.
+  function removeGuest(g) {
+    db.guests = db.guests.filter(x => x.id !== g.id);
+    db.queue = db.queue.filter(o => o.guestId !== g.id || o.status !== 'afgehaald');
+    db.queue.forEach(o => { if (o.guestId === g.id) { o.guest = 'Gast'; o.guestId = null; o.wishes = ''; } });
+    // db.signups blijft staan (hooguit een kwartier): anders zet je met verwijderen de raadlimiet terug
+    save();
+  }
   $('d-download').addEventListener('click', () => {
     const { pin, key, tries, lockedUntil, ...data } = guest;
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    h('a', { href: URL.createObjectURL(blob), download: 'mijn-gegevens.json' }).click();
+    const url = URL.createObjectURL(blob);
+    h('a', { href: url, download: 'mijn-gegevens.json' }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
   });
   $('d-delete').addEventListener('click', () => {
     if (!confirm('Weet je zeker dat je je profiel en al je bestellingen wilt verwijderen?')) return;
-    db.guests = db.guests.filter(g => g.id !== guest.id); save(); logout();
+    removeGuest(guest); logout();
   });
 
   // ---------- Personeel ----------
   $('s-go').addEventListener('click', async () => {
-    const s = db.settings, pin = val('s-pin'), now = Date.now();
+    const pin = val('s-pin'), now = Date.now();
     $('s-pin').value = '';
-    if (s.lockedUntil > now) return ($('s-err').textContent = `Te veel foute pogingen. Wacht ${LOCK_MINUTES} minuten.`);
-    if (isPin(pin, 6) && await checkPin(pin, s.staff)) { s.tries = 0; save(); staffOpen = true; go('staff'); return; }
+    if (db.settings.lockedUntil > now) return ($('s-err').textContent = `Te veel foute pogingen. Wacht ${LOCK_MINUTES} minuten.`);
+    if (!isPin(pin, 6)) return ($('s-err').textContent = 'Vul de pincode van 6 cijfers in.');
+    $('s-go').disabled = true; // dubbel tikken telt niet als extra poging
+    let good;
+    try { good = await checkPin(pin, db.settings.staff); } finally { $('s-go').disabled = false; }
+    const s = db.settings;
+    if (!s) return;
+    if (good) {
+      s.tries = 0; save(true);
+      if (onView('staff-login')) { staffOpen = true; go('staff'); } // niet als er intussen op Terug is getikt
+      return;
+    }
     s.tries = (s.tries || 0) + 1;
     if (s.tries >= MAX_TRIES) { s.lockedUntil = now + LOCK_MINUTES * 60000; s.tries = 0; }
-    save();
-    $('s-err').textContent = 'Onjuiste pincode.';
+    save(true);
+    $('s-err').textContent = s.lockedUntil > now ? `Te veel foute pogingen. Wacht ${LOCK_MINUTES} minuten.` : 'Onjuiste pincode.';
   });
   $('s-pin').addEventListener('keydown', e => { if (e.key === 'Enter') $('s-go').click(); });
   $('st-out').addEventListener('click', logout);
@@ -289,14 +388,19 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     if (!staffOpen) return go('staff-login');
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 't-' + tab));
+    $('st-notice').hidden = !db.skipped;
+    $('st-notice-txt').textContent = db.skipped ? `Bij het openen ${db.skipped === 1 ? 'is 1 beschadigde regel' : `zijn ${db.skipped} beschadigde regels`} in de opslag overgeslagen. Controleer het menu, de gasten en de bestellingen.` : '';
     ({ orders: renderOrders, menu: renderMenuAdmin, guests: renderGuests, settings: renderSettings })[tab]();
   }
+
+  $('st-notice-ok').addEventListener('click', () => { delete db.skipped; save(); renderStaff(); });
 
   function renderOrders() {
     const open = db.queue.filter(o => o.status !== 'afgehaald').sort((a, b) => a.at.localeCompare(b.at));
     $('o-list').replaceChildren(...open.map(o => h('div', { class: 'order ' + o.status },
-      h('header', null, h('span', null, o.guest), h('span', null, new Date(o.at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) + ' · ' + o.status)),
+      h('header', null, h('span', null, o.guest), h('span', null, new Date(o.at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) + ' · ' + (o.status === 'bezig' ? 'in bereiding' : o.status))),
       h('ul', null, o.items.map(i => h('li', null, `${i.qty}× ${i.name}`))),
+      o.wishes ? h('p', null, h('strong', null, 'Vaste wensen: ' + o.wishes)) : '',
       o.note ? h('p', { class: 'small' }, 'Opmerking: ' + o.note) : '',
       h('div', null,
         o.status === 'nieuw' ? h('button', { class: 'btn small', onclick: () => setOrder(o, 'bezig') }, 'In bereiding') : '',
@@ -310,14 +414,16 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     save(); renderOrders();
   }
 
-  function parsePrice(s) { const n = Number(String(s).replace(',', '.')); return Number.isFinite(n) && n >= 0 && n < 1000 ? Math.round(n * 100) / 100 : null; }
+  // Leeg of onzin is geen prijs. Number('') is 0, dus daar niet op vertrouwen.
+  function parsePrice(s) { const t = String(s).replace('€', '').trim(); return /^\d{1,3}([.,]\d{1,2})?$/.test(t) ? Number(t.replace(',', '.')) : null; }
+  const PRICE_HINT = 'Vul een geldige prijs in, bijvoorbeeld 4,50.';
   function renderMenuAdmin() {
     $('mm-body').replaceChildren(...db.menu.map(m => h('tr', null,
       h('td', null, h('input', { value: m.name, maxLength: 50, onchange: e => { const v = clean(e.target.value, 50); if (v) { m.name = v; save(); } else e.target.value = m.name; } })),
       h('td', null, h('input', { value: m.cat, maxLength: 30, onchange: e => { const v = clean(e.target.value, 30); if (v) { m.cat = v; save(); } else e.target.value = m.cat; } })),
-      h('td', null, h('input', { value: m.price.toFixed(2).replace('.', ','), maxLength: 7, onchange: e => { const p = parsePrice(e.target.value); if (p !== null) { m.price = p; save(); } e.target.value = m.price.toFixed(2).replace('.', ','); } })),
+      h('td', null, h('input', { value: m.price.toFixed(2).replace('.', ','), maxLength: 7, onchange: e => { const p = parsePrice(e.target.value); $('mm-err').textContent = p === null ? PRICE_HINT : ''; if (p !== null) { m.price = p; save(); } e.target.value = m.price.toFixed(2).replace('.', ','); } })),
       h('td', null, h('input', { type: 'checkbox', checked: m.available, onchange: e => { m.available = e.target.checked; save(); } })),
-      h('td', null, h('button', { class: 'btn small ghost', onclick: () => { db.menu = db.menu.filter(x => x !== m); save(); renderMenuAdmin(); } }, 'Verwijder')))));
+      h('td', null, h('button', { class: 'btn small ghost', onclick: () => { if (!confirm(`${m.name} van het menu verwijderen?`)) return; db.menu = db.menu.filter(x => x !== m); save(); renderMenuAdmin(); } }, 'Verwijder')))));
   }
   $('mm-add').addEventListener('click', () => {
     const name = clean(val('mm-name'), 50), cat = clean(val('mm-cat'), 30), price = parsePrice(val('mm-price'));
@@ -334,37 +440,66 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
       h('td', null,
         g.lockedUntil > Date.now() ? h('button', { class: 'btn small', onclick: () => { g.lockedUntil = 0; g.tries = 0; save(); renderGuests(); } }, 'Ontgrendel') : '',
         ' ',
-        h('button', { class: 'btn small ghost', onclick: () => { if (confirm(`Profiel van ${g.name} verwijderen?`)) { db.guests = db.guests.filter(x => x !== g); save(); renderGuests(); } } }, 'Verwijder')))));
+        h('button', { class: 'btn small ghost', onclick: () => { if (confirm(`Profiel van ${g.name} verwijderen?`)) { removeGuest(g); renderGuests(); } } }, 'Verwijder')))));
     if (!db.guests.length) $('g-body').append(h('tr', null, h('td', { colSpan: 4, class: 'empty' }, 'Nog geen gastprofielen.')));
   }
 
   function renderSettings() { $('cfg-name').value = db.settings.name; $('cfg-ret').value = db.settings.retentionDays; }
   $('cfg-save').addEventListener('click', () => {
-    const name = clean(val('cfg-name'), 60), days = parseInt(val('cfg-ret'), 10);
-    if (!name || !(days >= 1 && days <= 730)) return ($('cfg-ok').textContent = 'Vul een naam en een bewaartermijn tussen 1 en 730 dagen in.');
-    db.settings.name = name; db.settings.retentionDays = days; purge(); save();
-    $('cfg-ok').textContent = 'Opgeslagen.';
+    const name = clean(val('cfg-name'), 60), days = /^\d+$/.test(val('cfg-ret')) ? Number(val('cfg-ret')) : 0;
+    $('cfg-ok').textContent = ''; $('cfg-err').textContent = '';
+    if (!name || !isDays(days)) return ($('cfg-err').textContent = 'Vul een naam en een bewaartermijn tussen 1 en 730 dagen in.');
+    const gone = db.guests.filter(g => expired(g, days)).length;
+    if (gone && !confirm(`Met een bewaartermijn van ${days} dagen ${gone === 1 ? 'wordt 1 gastprofiel' : `worden ${gone} gastprofielen`} nu verwijderd. Dit kan niet ongedaan worden gemaakt. Doorgaan?`)) return;
+    db.settings.name = name; db.settings.retentionDays = days; purge();
+    if (save()) $('cfg-ok').textContent = 'Opgeslagen.';
   });
-  $('cfg-wipe').addEventListener('click', () => {
+  function wipe() {
     if (!confirm('Alles wissen? Dit kan niet ongedaan worden gemaakt.')) return;
     try { localStorage.removeItem(KEY); } catch (e) {}
-    load(); staffOpen = false; go('setup');
-  });
+    staffOpen = false; start();
+  }
+  $('cfg-wipe').addEventListener('click', wipe);
 
   // ---------- Bewaartermijn bewaken ----------
-  function purge() {
-    if (!db.settings) return;
-    const limit = Date.now() - db.settings.retentionDays * 864e5;
-    db.guests = db.guests.filter(g => new Date(g.lastVisit).getTime() >= limit);
-    db.queue = db.queue.filter(o => o.status !== 'afgehaald' || Date.now() - new Date(o.at) < 864e5);
+  // Een gast gaf toestemming voor een bepaalde termijn. Langer mag niet zonder het opnieuw te vragen, korter wel.
+  const keepDays = (g, days = db.settings.retentionDays) => isDays(g.consentDays) ? Math.min(g.consentDays, days) : days;
+  const expired = (g, days) => new Date(g.lastVisit).getTime() < Date.now() - keepDays(g, days) * 864e5;
+  function purge() { // geeft terug of er iets is weggehaald
+    if (!db.settings) return false;
+    const size = () => db.guests.length + db.queue.length + db.signups.length;
+    const before = size(), now = Date.now();
+    db.guests = db.guests.filter(g => !expired(g));
+    db.queue = db.queue.filter(o => o.status !== 'afgehaald' || now - new Date(o.at) < 864e5);
+    db.signups = db.signups.filter(s => now - s.at < LOCK_MINUTES * 60000);
+    return size() !== before;
   }
+  setInterval(() => { if (purge()) save(true); }, 60000);
+
+  // ---------- Tweede tabblad (bijvoorbeeld de keuken) ----------
+  // Elk tabblad heeft de gegevens in het geheugen. Zonder verversen overschrijven ze elkaars bestellingen.
+  window.addEventListener('storage', e => {
+    if (e.key !== KEY && e.key !== null) return;
+    const id = guest && guest.id;
+    load();
+    if (broken) return go('broken');
+    if (!db.settings) { staffOpen = false; return go('setup'); }
+    if (onView('setup') || onView('broken')) return go('welcome');
+    if (id) { guest = db.guests.find(g => g.id === id) || null; if (!guest) return logout(); }
+    if (onView('menu')) renderMenu();
+    // Menu en instellingen niet verversen: daar kan iemand net aan het typen zijn
+    if (staffOpen && onView('staff') && (tab === 'orders' || tab === 'guests')) renderStaff();
+  });
 
   // ---------- Start ----------
-  load();
+  function start() {
+    load();
+    if (db.settings) { purge(); save(true); }
+    go(broken ? 'broken' : db.settings ? 'welcome' : 'setup');
+  }
   if (!window.crypto || !crypto.subtle) {
     document.body.replaceChildren(h('main', null, h('h1', null, 'Deze browser wordt niet ondersteund'), h('p', null, 'Open de app via https in een recente browser.')));
     return;
   }
-  purge(); save();
-  go(db.settings ? 'welcome' : 'setup');
+  start();
 })();

@@ -28,6 +28,17 @@
     <button class="btn big" id="set-go">Opslaan en starten</button>
   </section>
 
+  <!-- Opslag niet te lezen -->
+  <section class="view" id="v-broken">
+    <h1>De gegevens zijn niet te lezen</h1>
+    <p class="lead">Vraag het personeel om hulp.</p>
+    <p>De opslag van deze tablet is beschadigd, of de browser staat opslag niet toe. Er is niets overschreven. Probeer het eerst opnieuw. Helpt dat niet, dan kun je alles wissen en de app opnieuw instellen.</p>
+    <div class="row-btns">
+      <button class="btn" id="x-retry">Opnieuw proberen</button>
+      <button class="btn danger" id="x-wipe">Alles wissen</button>
+    </div>
+  </section>
+
   <!-- Welkomstscherm op de tablet -->
   <section class="view" id="v-welcome">
     <p class="kicker" id="w-place"></p>
@@ -121,6 +132,7 @@
     <h1>Mijn gegevens</h1>
     <p>Dit is alles wat deze zaak over je bewaart. Je kunt het downloaden of je profiel direct verwijderen.</p>
     <div class="card"><dl id="d-list"></dl></div>
+    <p class="small">Let op: het bestand komt op deze tablet te staan. Vraag het personeel om het aan je te geven en daarna te wissen.</p>
     <div class="row-btns">
       <button class="btn" id="d-download">Download mijn gegevens</button>
       <button class="btn danger" id="d-delete">Verwijder mijn profiel</button>
@@ -146,6 +158,10 @@
       <h1>Beheer</h1>
       <button class="btn ghost" id="st-out">Sluiten</button>
     </div>
+    <div class="card" id="st-notice" hidden>
+      <p class="error" id="st-notice-txt"></p>
+      <button class="btn small" id="st-notice-ok">Gezien</button>
+    </div>
     <nav class="tabs">
       <button data-tab="orders" class="active">Bestellingen</button>
       <button data-tab="menu">Menu</button>
@@ -154,7 +170,7 @@
     </nav>
     <div class="tab" id="t-orders"><div id="o-list"></div></div>
     <div class="tab" id="t-menu">
-      <table class="grid"><thead><tr><th>Gerecht</th><th>Categorie</th><th>Prijs (€)</th><th>Beschikbaar</th><th></th></tr></thead><tbody id="mm-body"></tbody></table>
+      <div class="scroll"><table class="grid"><thead><tr><th>Gerecht</th><th>Categorie</th><th>Prijs (€)</th><th>Beschikbaar</th><th></th></tr></thead><tbody id="mm-body"></tbody></table></div>
       <div class="add-row">
         <input id="mm-name" placeholder="Nieuw gerecht" maxlength="50">
         <input id="mm-cat" placeholder="Categorie" maxlength="30">
@@ -164,8 +180,8 @@
       <p class="error" id="mm-err"></p>
     </div>
     <div class="tab" id="t-guests">
-      <p class="small">Profielen worden automatisch verwijderd als een gast <span id="g-ret"></span> dagen niet is geweest.</p>
-      <table class="grid"><thead><tr><th>Voornaam</th><th>Laatste bezoek</th><th>Bestellingen</th><th></th></tr></thead><tbody id="g-body"></tbody></table>
+      <p class="small">Profielen worden automatisch verwijderd als een gast <span id="g-ret"></span> dagen niet is geweest. Ging een gast akkoord met een kortere termijn, dan geldt die.</p>
+      <div class="scroll"><table class="grid"><thead><tr><th>Voornaam</th><th>Laatste bezoek</th><th>Bestellingen</th><th></th></tr></thead><tbody id="g-body"></tbody></table></div>
     </div>
     <div class="tab" id="t-settings">
       <label for="cfg-name">Naam van de zaak</label>
@@ -173,6 +189,7 @@
       <label for="cfg-ret">Bewaartermijn gastprofielen (dagen)</label>
       <input id="cfg-ret" inputmode="numeric" maxlength="4">
       <button class="btn" id="cfg-save">Opslaan</button>
+      <p class="error" id="cfg-err"></p>
       <p class="ok" id="cfg-ok"></p>
       <h2>Alles wissen</h2>
       <p class="small">Verwijdert alle gasten, bestellingen, het menu en de instellingen van dit apparaat.</p>
