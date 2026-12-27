@@ -383,3 +383,98 @@ test('keuken in een tweede tabblad: bestellingen komen binnen en er gaat niets v
   const q = (await db()).queue;
   assert.deepEqual(q.map(o => o.items[0].name + ':' + o.status), ['Koffie:bezig', 'Thee:nieuw']);
 });
+
+// Een tweede tabblad op dezelfde tablet, met de gewone testinstellingen
+async function tweedeTabblad() {
+  const p = await ctx.newPage(); p.setDefaultTimeout(5000);
+  p.on('pageerror', e => fouten.push(e.message)); p.on('dialog', d => d.accept());
+  await p.goto(base); await p.waitForSelector('#v-welcome.active');
+  return p;
+}
+async function bestelIn(p, gerecht) {
+  await p.click('#w-anon'); await p.click(`[aria-label="${gerecht} toevoegen"]`);
+  await p.click('#m-order'); await p.waitForSelector('#v-done.active');
+}
+const rij = n => `#mm-body tr:nth-child(${n})`;
+
+test('menu wijzigen terwijl er een bestelling binnenkomt: de wijziging blijft bewaard', async () => {
+  const gast = await tweedeTabblad();
+  await personeel('menu');
+  await bestelIn(gast, 'Thee');
+  await page.waitForTimeout(200);
+  await page.fill(`${rij(1)} td:nth-child(3) input`, '3,10'); await page.press(`${rij(1)} td:nth-child(3) input`, 'Tab');
+  await page.uncheck(`${rij(2)} input[type=checkbox]`);
+  await page.fill(`${rij(4)} td:nth-child(1) input`, 'Verse jus'); await page.press(`${rij(4)} td:nth-child(1) input`, 'Tab');
+  await page.fill(`${rij(5)} td:nth-child(2) input`, 'Fris'); await page.press(`${rij(5)} td:nth-child(2) input`, 'Tab');
+  await page.click(`${rij(11)} button`);
+  const d = await db();
+  assert.equal(d.menu[0].price, 3.1, 'prijs');
+  assert.equal(d.menu[1].available, false, 'beschikbaar');
+  assert.equal(d.menu[3].name, 'Verse jus', 'naam');
+  assert.equal(d.menu[4].cat, 'Fris', 'categorie');
+  assert.equal(d.menu.length, 10, 'verwijderd gerecht');
+  assert.equal(d.queue.length, 1, 'de bestelling is er nog');
+});
+
+test('gerecht in een ander tabblad verwijderd: wijzigen geeft uitleg in plaats van niets', async () => {
+  const ander = await tweedeTabblad();
+  await personeel('menu');
+  await ander.evaluate(k => { const d = JSON.parse(localStorage.getItem(k)); d.menu.shift(); localStorage.setItem(k, JSON.stringify(d)); }, KEY);
+  await page.waitForTimeout(200);
+  await page.click(`${rij(1)} input[type=checkbox]`); // geen uncheck: die klikt opnieuw als de rij ververst
+  assert.match(await tekst('mm-err'), /staat niet meer op het menu/);
+  assert.equal(await page.locator('#mm-body tr').count(), 10);
+  assert.ok((await db()).menu.every(m => m.available), 'geen ander gerecht aangepast');
+});
+
+test('gerecht raakt op terwijl de gast kiest: de gast ziet dat het weg is', async () => {
+  const keuken = await tweedeTabblad();
+  await page.click('#w-anon');
+  await page.click('[aria-label="Thee toevoegen"]'); await page.click('[aria-label="Koffie toevoegen"]');
+  await page.fill('#m-note', 'zonder suiker');
+  await keuken.evaluate(k => { const d = JSON.parse(localStorage.getItem(k)); d.menu.find(m => m.name === 'Thee').available = false; localStorage.setItem(k, JSON.stringify(d)); }, KEY);
+  await page.waitForFunction(() => /Thee/.test(document.getElementById('m-err').textContent));
+  assert.match(await tekst('m-err'), /Nu niet beschikbaar: Thee/);
+  assert.equal(await page.inputValue('#m-note'), 'zonder suiker');
+  assert.equal((await tekst('m-cart')).includes('Koffie'), true);
+});
+
+test('verlopen profiel: naam en wensen ook uit een bestelling die nog openstaat', async () => {
+  await profiel('Sanne', '7302', 'geen ui'); await bestel('Koffie');
+  await dagenLater(185);
+  const d = await db();
+  assert.equal(d.guests.length, 0);
+  assert.equal(d.queue.length, 1, 'de bestelling zelf blijft staan');
+  assert.doesNotMatch(JSON.stringify(d), /Sanne|sanne|geen ui/);
+});
+
+test('naam van een al eerder verlopen profiel verdwijnt bij het opstarten', async () => {
+  await profiel('Sanne', '7302', 'geen ui'); await bestel('Koffie');
+  await dagenLater(2);
+  await page.evaluate(k => { const d = JSON.parse(localStorage.getItem(k)); d.guests = []; localStorage.setItem(k, JSON.stringify(d)); }, KEY);
+  await page.reload(); await scherm('welcome');
+  assert.doesNotMatch(JSON.stringify(await db()), /Sanne|geen ui/);
+});
+
+test('oude opmerking gaat niet mee met een nieuwe bestelling', async () => {
+  await profiel('Sanne', '7302');
+  await page.fill('#m-note', 'zonder boter'); await bestel('Tosti ham-kaas');
+  await login('Sanne', '7302'); await scherm('back');
+  await page.click('#b-repeat'); await scherm('menu');
+  assert.equal(await page.inputValue('#m-note'), 'zonder boter');
+  await page.click('#m-cancel'); await scherm('back');
+  await page.click('#b-menu'); await scherm('menu');
+  assert.equal(await page.inputValue('#m-note'), '');
+  await page.click('#m-cancel'); await page.click('#b-repeat'); await page.click('#m-cancel');
+  await page.click('#b-fav .chip'); await scherm('menu');
+  assert.equal(await page.inputValue('#m-note'), '');
+});
+
+test('bestelling van een eerdere dag staat er met de datum bij', async () => {
+  await page.click('#w-anon'); await bestel('Koffie');
+  await personeel('orders');
+  assert.doesNotMatch(await tekst('o-list'), /dec/);
+  await page.click('#st-out'); await dagenLater(1);
+  await personeel('orders');
+  assert.match(await tekst('o-list'), /24 dec/);
+});

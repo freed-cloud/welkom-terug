@@ -23,6 +23,14 @@ Bovenste open taak eerst. Afgevinkt = klaar en in een pull request.
 - [x] Leeg veld of dubbel tikken bij de personeelspincode telde als foute poging.
 - [x] Twee tabbladen (gast en keuken) overschreven elkaars bestellingen.
 - [x] Op Terug tikken tijdens het controleren van een pincode: je kwam toch in het beheer of kreeg toch een profiel.
+- [x] Menu wijzigen terwijl er in een ander tabblad een bestelling binnenkomt: prijs, naam, beschikbaarheid en verwijderen gingen stil verloren.
+- [x] Verlopen profiel: naam en wensen bleven staan in een bestelling die nooit was afgehandeld.
+- [x] Raakt een gerecht op terwijl de gast kiest, dan verdween het stil uit de bestelling. Nu staat erbij wat er weg is.
+- [x] De opmerking van een afgebroken bestelling ging mee met de volgende bestelling van dezelfde gast.
+- [x] Een bestelling die van gisteren is blijven staan, leek van vandaag. Nu staat de datum erbij.
+- [x] De tests draaien op GitHub bij elke pull request.
+- [ ] Het beheerscherm sluit na 5 minuten zonder aanraking. Daarna ziet de keuken geen nieuwe bestellingen, zonder melding. Freddy: op het beginscherm "Personeel (2 nieuw)" tonen (zonder namen), of het keukenscherm open laten staan?
+- [ ] De personeelspincode is niet te wijzigen zonder alles te wissen. Freddy: toevoegen?
 - [ ] Profielen van voor deze versie weten niet voor welke termijn de gast toestemming gaf. Daarvoor geldt de ingestelde termijn.
 - [ ] Een andere browser op dezelfde tablet, of een tweede apparaat, ziet de bestellingen niet. Dat kan pas met een backend.
 

@@ -16,7 +16,7 @@ Welkom Terug draait op een tablet die door veel verschillende gasten wordt aange
 | Code van buitenaf | Strikte Content Security Policy: alleen eigen scripts en stijlen, `connect-src 'none'`, geen inline code. |
 | Clickjacking | De app weigert te draaien in een frame van een andere site. |
 | Gegevens kwijt door een storing | Is de opslag niet te lezen, dan overschrijft de app niets en vraagt om hulp. Is de opslag vol, dan krijgt de gast geen bevestiging van een bestelling die niet is bewaard. |
-| Te veel gegevens bewaren | Alleen voornaam, wensen en de laatste 30 bestellingen. Automatisch verwijderen na de bewaartermijn, ook als de tablet weken aan blijft staan. Een gast houdt hooguit de termijn waar hij toestemming voor gaf. Afgehandelde bestellingen verdwijnen na 24 uur. Wordt een profiel verwijderd, dan verdwijnen naam en wensen ook uit de bestellingen. |
+| Te veel gegevens bewaren | Alleen voornaam, wensen en de laatste 30 bestellingen. Automatisch verwijderen na de bewaartermijn, ook als de tablet weken aan blijft staan. Een gast houdt hooguit de termijn waar hij toestemming voor gaf. Afgehandelde bestellingen verdwijnen na 24 uur. Wordt een profiel verwijderd of verloopt het, dan verdwijnen naam en wensen ook uit de bestellingen die nog openstaan. |
 
 ## Bekende beperkingen van deze demo
 

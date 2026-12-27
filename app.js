@@ -87,6 +87,11 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     kids.flat().forEach(c => el.append(c instanceof Node ? c : document.createTextNode(String(c))));
     return el;
   }
+  // Alleen de tijd is misleidend bij een bestelling die van gisteren is blijven staan
+  const fmtOrderTime = iso => {
+    const d = new Date(iso), time = d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+    return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })} ${time}`;
+  };
   const fmtDate = iso => new Date(iso).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 
   // ---------- Pincodes: PBKDF2 met eigen salt per profiel ----------
@@ -262,13 +267,15 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     }
     const favs = favourites(guest);
     $('b-fav-card').hidden = !favs.length;
-    $('b-fav').replaceChildren(...favs.map(m => h('button', { class: 'chip', onclick: () => { addToCart(m.id); go('menu'); } }, '+ ' + m.name)));
+    $('b-fav').replaceChildren(...favs.map(m => h('button', { class: 'chip', onclick: () => { newCart(); addToCart(m.id); go('menu'); } }, '+ ' + m.name)));
     $('b-wish').textContent = guest.wishes ? `Je vaste wensen: ${guest.wishes}` : '';
   }
+  // Nieuwe bestelling: ook de opmerking van een afgebroken bestelling moet weg
+  function newCart() { cart = []; $('m-note').value = ''; }
   $('b-repeat').addEventListener('click', () => {
     const last = guest && guest.orders[guest.orders.length - 1];
     const missing = [];
-    cart = [];
+    newCart();
     if (last) last.items.forEach(i => {
       const m = db.menu.find(x => x.id === i.id);
       if (m && m.available) cart.push({ id: m.id, qty: i.qty }); else missing.push(m ? m.name : i.name);
@@ -277,7 +284,7 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     if (missing.length) $('m-err').textContent = `Nu niet beschikbaar: ${missing.join(', ')}.`;
     if (last && last.note) $('m-note').value = last.note;
   });
-  $('b-menu').addEventListener('click', () => { cart = []; go('menu'); });
+  $('b-menu').addEventListener('click', () => { newCart(); go('menu'); });
   $('b-data').addEventListener('click', () => go('mydata'));
   $('b-out').addEventListener('click', logout);
 
@@ -339,10 +346,11 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     $('d-list').replaceChildren(...rows.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, String(v))]));
   }
   // Profiel weg = naam en wensen ook uit de bestellingen. De keuken houdt alleen wat er gemaakt moet worden.
+  function anonymise(o) { o.guest = 'Gast'; o.guestId = null; o.wishes = ''; }
   function removeGuest(g) {
     db.guests = db.guests.filter(x => x.id !== g.id);
     db.queue = db.queue.filter(o => o.guestId !== g.id || o.status !== 'afgehaald');
-    db.queue.forEach(o => { if (o.guestId === g.id) { o.guest = 'Gast'; o.guestId = null; o.wishes = ''; } });
+    db.queue.forEach(o => { if (o.guestId === g.id) anonymise(o); });
     // db.signups blijft staan (hooguit een kwartier): anders zet je met verwijderen de raadlimiet terug
     save();
   }
@@ -398,7 +406,7 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
   function renderOrders() {
     const open = db.queue.filter(o => o.status !== 'afgehaald').sort((a, b) => a.at.localeCompare(b.at));
     $('o-list').replaceChildren(...open.map(o => h('div', { class: 'order ' + o.status },
-      h('header', null, h('span', null, o.guest), h('span', null, new Date(o.at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) + ' · ' + (o.status === 'bezig' ? 'in bereiding' : o.status))),
+      h('header', null, h('span', null, o.guest), h('span', null, fmtOrderTime(o.at) + ' · ' + (o.status === 'bezig' ? 'in bereiding' : o.status))),
       h('ul', null, o.items.map(i => h('li', null, `${i.qty}× ${i.name}`))),
       o.wishes ? h('p', null, h('strong', null, 'Vaste wensen: ' + o.wishes)) : '',
       o.note ? h('p', { class: 'small' }, 'Opmerking: ' + o.note) : '',
@@ -417,13 +425,22 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
   // Leeg of onzin is geen prijs. Number('') is 0, dus daar niet op vertrouwen.
   function parsePrice(s) { const t = String(s).replace('€', '').trim(); return /^\d{1,3}([.,]\d{1,2})?$/.test(t) ? Number(t.replace(',', '.')) : null; }
   const PRICE_HINT = 'Vul een geldige prijs in, bijvoorbeeld 4,50.';
+  // Zoek het gerecht op het moment van wijzigen op: komt er in een ander tabblad een bestelling binnen,
+  // dan is het menu opnieuw ingelezen en hoort een oud object nergens meer bij.
+  function editDish(id, change) {
+    const m = db.menu.find(x => x.id === id);
+    if (m) return change(m);
+    renderMenuAdmin();
+    $('mm-err').textContent = 'Dit gerecht staat niet meer op het menu. De lijst is bijgewerkt.';
+  }
   function renderMenuAdmin() {
-    $('mm-body').replaceChildren(...db.menu.map(m => h('tr', null,
-      h('td', null, h('input', { value: m.name, maxLength: 50, onchange: e => { const v = clean(e.target.value, 50); if (v) { m.name = v; save(); } else e.target.value = m.name; } })),
-      h('td', null, h('input', { value: m.cat, maxLength: 30, onchange: e => { const v = clean(e.target.value, 30); if (v) { m.cat = v; save(); } else e.target.value = m.cat; } })),
-      h('td', null, h('input', { value: m.price.toFixed(2).replace('.', ','), maxLength: 7, onchange: e => { const p = parsePrice(e.target.value); $('mm-err').textContent = p === null ? PRICE_HINT : ''; if (p !== null) { m.price = p; save(); } e.target.value = m.price.toFixed(2).replace('.', ','); } })),
-      h('td', null, h('input', { type: 'checkbox', checked: m.available, onchange: e => { m.available = e.target.checked; save(); } })),
-      h('td', null, h('button', { class: 'btn small ghost', onclick: () => { if (!confirm(`${m.name} van het menu verwijderen?`)) return; db.menu = db.menu.filter(x => x !== m); save(); renderMenuAdmin(); } }, 'Verwijder')))));
+    const text = (id, field, max) => e => editDish(id, m => { const v = clean(e.target.value, max); if (v) { m[field] = v; save(); } else e.target.value = m[field]; });
+    $('mm-body').replaceChildren(...db.menu.map(({ id, name, cat, price, available }) => h('tr', null,
+      h('td', null, h('input', { value: name, maxLength: 50, 'aria-label': 'Naam', onchange: text(id, 'name', 50) })),
+      h('td', null, h('input', { value: cat, maxLength: 30, 'aria-label': 'Categorie van ' + name, onchange: text(id, 'cat', 30) })),
+      h('td', null, h('input', { value: price.toFixed(2).replace('.', ','), maxLength: 7, 'aria-label': 'Prijs van ' + name, onchange: e => editDish(id, m => { const p = parsePrice(e.target.value); $('mm-err').textContent = p === null ? PRICE_HINT : ''; if (p !== null) { m.price = p; save(); } e.target.value = m.price.toFixed(2).replace('.', ','); }) })),
+      h('td', null, h('input', { type: 'checkbox', checked: available, 'aria-label': name + ' beschikbaar', onchange: e => editDish(id, m => { m.available = e.target.checked; save(); }) })),
+      h('td', null, h('button', { class: 'btn small ghost', onclick: () => editDish(id, m => { if (!confirm(`${m.name} van het menu verwijderen?`)) return; db.menu = db.menu.filter(x => x.id !== id); save(); renderMenuAdmin(); }) }, 'Verwijder')))));
   }
   $('mm-add').addEventListener('click', () => {
     const name = clean(val('mm-name'), 50), cat = clean(val('mm-cat'), 30), price = parsePrice(val('mm-price'));
@@ -469,10 +486,16 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     if (!db.settings) return false;
     const size = () => db.guests.length + db.queue.length + db.signups.length;
     const before = size(), now = Date.now();
+    let renamed = false;
     db.guests = db.guests.filter(g => !expired(g));
     db.queue = db.queue.filter(o => o.status !== 'afgehaald' || now - new Date(o.at) < 864e5);
+    // Bestelling die is blijven openstaan van een gast die er niet meer is: naam en wensen horen ook weg.
+    // Pas na een dag: is een profiel net beschadigd geraakt, dan houdt de keuken de wensen bij een verse bestelling.
+    db.queue.forEach(o => {
+      if (o.guestId && now - new Date(o.at) >= 864e5 && !db.guests.some(g => g.id === o.guestId)) { anonymise(o); renamed = true; }
+    });
     db.signups = db.signups.filter(s => now - s.at < LOCK_MINUTES * 60000);
-    return size() !== before;
+    return renamed || size() !== before;
   }
   setInterval(() => { if (purge()) save(true); }, 60000);
 
@@ -481,12 +504,17 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
   window.addEventListener('storage', e => {
     if (e.key !== KEY && e.key !== null) return;
     const id = guest && guest.id;
+    const chosen = cart.map(c => db.menu.find(m => m.id === c.id)).filter(Boolean);
     load();
     if (broken) return go('broken');
     if (!db.settings) { staffOpen = false; return go('setup'); }
     if (onView('setup') || onView('broken')) return go('welcome');
     if (id) { guest = db.guests.find(g => g.id === id) || null; if (!guest) return logout(); }
-    if (onView('menu')) renderMenu();
+    if (onView('menu')) {
+      renderMenu();
+      const gone = chosen.filter(c => !cart.some(x => x.id === c.id)).map(c => c.name);
+      if (gone.length) $('m-err').textContent = `Nu niet beschikbaar: ${gone.join(', ')}.`;
+    }
     // Menu en instellingen niet verversen: daar kan iemand net aan het typen zijn
     if (staffOpen && onView('staff') && (tab === 'orders' || tab === 'guests')) renderStaff();
   });
