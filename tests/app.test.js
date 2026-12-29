@@ -128,7 +128,7 @@ test('een pincode raden via een nieuw profiel stopt na 5 pogingen', async () => 
 
 test('je eigen profiel verwijderen zet de raadlimiet niet terug', async () => {
   for (const p of ['7401', '7402', '7403', '7404', '7405']) {
-    await profiel('Sanne', p); await page.click('#m-cancel'); await page.click('#b-data'); await page.click('#d-delete'); await scherm('welcome');
+    await profiel('Sanne', p); await page.click('#m-cancel'); await page.click('#b-data'); await page.click('#d-delete'); await page.click('#d-yes'); await scherm('welcome');
   }
   await vulProfiel('Sanne', '7406');
   await page.waitForFunction(() => document.getElementById('r-err').textContent);
@@ -160,7 +160,7 @@ test('inloggen telt als bezoek voor de bewaartermijn', async () => {
 test('profiel verwijderen haalt de naam ook uit de bestellingen', async () => {
   await profiel('Sanne', '7302', 'geen ui'); await bestel('Koffie');
   await login('Sanne', '7302'); await scherm('back');
-  await page.click('#b-data'); await page.click('#d-delete'); await scherm('welcome');
+  await page.click('#b-data'); await page.click('#d-delete'); await page.click('#d-yes'); await scherm('welcome');
   const d = await db();
   assert.equal(d.queue.length, 1, 'de keuken houdt de bestelling');
   assert.doesNotMatch(JSON.stringify([d.guests, d.queue]), /sanne/i);
@@ -477,4 +477,90 @@ test('bestelling van een eerdere dag staat er met de datum bij', async () => {
   await page.click('#st-out'); await dagenLater(1);
   await personeel('orders');
   assert.match(await tekst('o-list'), /24 dec/);
+});
+
+// ---------- Gedeeld scherm: slaapstand en openstaande vragen ----------
+// In slaapstand staan timers stil, maar de klok loopt door
+const slaap = async minuten => page.clock.setSystemTime(new Date(await page.evaluate(() => Date.now()) + minuten * 60000));
+
+test('tablet komt uit slaapstand: de vorige gast staat er niet meer', async () => {
+  await profiel('Sanne', '7302'); await page.click('#m-cancel'); await scherm('back');
+  await slaap(10);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  assert.ok(await page.isVisible('#v-welcome'));
+  assert.equal(await page.inputValue('#w-name'), '');
+});
+
+test('eerste tik na slaapstand: terug naar het begin in plaats van langer ingelogd', async () => {
+  await profiel('Sanne', '7302'); await page.click('#m-cancel'); await scherm('back');
+  await slaap(10);
+  const { x, y } = await page.locator('#b-data').boundingBox();
+  await page.mouse.click(x + 5, y + 5);
+  assert.ok(await page.isVisible('#v-welcome'));
+});
+
+test('eerste toets na slaapstand opent niets in het beheer', async () => {
+  await personeel('orders'); await page.focus('.tabs [data-tab="guests"]');
+  await slaap(10);
+  await page.keyboard.press('Enter');
+  assert.ok(await page.isVisible('#v-welcome'));
+});
+
+test('kort in slaapstand: de gast kan gewoon verder', async () => {
+  await profiel('Sanne', '7302'); await page.click('#m-cancel'); await scherm('back');
+  await slaap(1);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.click('#b-data'); await scherm('mydata');
+});
+
+test('profiel verwijderen: de vraag houdt het scherm niet open voor de volgende gast', async () => {
+  await profiel('Sanne', '7302'); await page.click('#m-cancel'); await page.click('#b-data');
+  await page.click('#d-delete');
+  assert.ok(await page.isVisible('#d-sure'));
+  await page.click('#d-no');
+  assert.ok(!await page.isVisible('#d-sure'));
+  await page.click('#d-delete');
+  await page.clock.fastForward(91000); await scherm('welcome');
+  assert.equal((await db()).guests.length, 1);
+  await login('Sanne', '7302'); await scherm('back'); await page.click('#b-data');
+  assert.ok(!await page.isVisible('#d-sure'), 'de vraag van daarnet staat er niet meer');
+});
+
+test('personeel: te laat antwoord op een vraag wist niets', async () => {
+  await personeel('settings');
+  // De vraag blijft 10 minuten openstaan en iemand anders tikt op OK
+  await page.evaluate(() => { window.confirm = () => { const t = Date.now() + 10 * 60000; Date.now = () => t; return true; }; });
+  await page.click('#cfg-wipe');
+  assert.ok(await page.isVisible('#v-welcome'));
+  assert.equal((await db()).settings.name, 'Café Test');
+});
+
+// ---------- Inzage en keuken ----------
+test('Mijn gegevens toont ook de bestellingen zelf, met opmerking', async () => {
+  await profiel('Sanne', '7302', 'geen ui');
+  await page.click('[aria-label="Uitsmijter toevoegen"]'); await page.click('[aria-label="Uitsmijter toevoegen"]');
+  await page.fill('#m-note', 'eieren goed gebakken');
+  await page.click('#m-order'); await scherm('done'); await page.click('#v-done [data-go]');
+  await login('Sanne', '7302'); await scherm('back'); await page.click('#b-data');
+  assert.match(await tekst('d-orders'), /24 december 2026.*2× Uitsmijter.*eieren goed gebakken/s);
+  assert.match(await tekst('d-list'), /keuken/);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#d-download')]);
+  const bestand = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+  assert.equal(bestand.keuken.length, 1);
+  assert.equal(bestand.orders[0].note, 'eieren goed gebakken');
+  assert.equal(bestand.pin, undefined);
+});
+
+test('per ongeluk Afgehandeld: de bestelling is terug te zetten', async () => {
+  await page.click('#w-anon'); await bestel('Koffie');
+  await page.click('#w-anon'); await bestel('Thee');
+  await personeel('orders');
+  await page.locator('.order', { hasText: 'Koffie' }).getByText('In bereiding', { exact: true }).click();
+  await page.locator('.order', { hasText: 'Koffie' }).getByText('Afgehandeld').click();
+  assert.doesNotMatch(await page.locator('.order').allTextContents().then(x => x.join()), /Koffie/);
+  assert.match(await tekst('o-undo'), /1× Koffie/);
+  await page.click('#o-undo button');
+  assert.match(await page.locator('.order', { hasText: 'Koffie' }).textContent(), /in bereiding/);
+  assert.equal(await page.locator('#o-undo button').count(), 0);
+  assert.deepEqual((await db()).queue.map(o => o.status).sort(), ['bezig', 'nieuw']);
 });

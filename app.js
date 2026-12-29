@@ -92,6 +92,7 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     const d = new Date(iso), time = d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
     return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })} ${time}`;
   };
+  const itemList = o => o.items.map(i => `${i.qty}× ${i.name}`).join(', ');
   const fmtDate = iso => new Date(iso).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 
   // ---------- Pincodes: PBKDF2 met eigen salt per profiel ----------
@@ -135,15 +136,28 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
   }
 
   // Automatisch terug naar het begin, zodat de volgende gast niets van de vorige ziet
-  let idleTimer;
+  let idleTimer, idleAt = Infinity;
   function resetIdle() {
-    clearTimeout(idleTimer);
+    clearTimeout(idleTimer); idleAt = Infinity;
     const active = document.querySelector('.view.active');
     if (!active || ['v-welcome', 'v-setup', 'v-broken'].includes(active.id)) return;
     const secs = staffOpen ? STAFF_IDLE_SECONDS : (active.id === 'v-done' ? 8 : IDLE_SECONDS);
+    idleAt = Date.now() + secs * 1000;
     idleTimer = setTimeout(logout, secs * 1000);
   }
-  ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, resetIdle, { passive: true }));
+  // In slaapstand of achter een open vraagvenster staat de timer stil. Daarom ook naar de klok kijken.
+  function tooLate() {
+    if (Date.now() < idleAt) return false;
+    logout(); return true;
+  }
+  ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, e => {
+    if (!tooLate()) return resetIdle();
+    e.preventDefault(); e.stopPropagation(); // deze tik hoorde bij het scherm van de vorige
+  }, { capture: true }));
+  document.addEventListener('visibilitychange', tooLate);
+  ['pageshow', 'focus'].forEach(ev => window.addEventListener(ev, tooLate));
+  // Een antwoord dat pas komt als het scherm al dicht had moeten zijn, telt niet
+  const sure = question => { const yes = confirm(question); return !tooLate() && yes; };
 
   // ---------- Eerste keer instellen ----------
   $('set-go').addEventListener('click', async () => {
@@ -306,8 +320,8 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     $('m-cart').replaceChildren(...cart.map(c => {
       const m = db.menu.find(x => x.id === c.id); total += m.price * c.qty;
       return h('li', null, h('span', null, m.name), h('span', { class: 'qty' },
-        h('button', { 'aria-label': 'minder', onclick: () => { c.qty--; renderCart(); } }, '−'), String(c.qty),
-        h('button', { 'aria-label': 'meer', onclick: () => { c.qty = Math.min(c.qty + 1, 20); renderCart(); } }, '+')));
+        h('button', { 'aria-label': m.name + ' minder', onclick: () => { c.qty--; renderCart(); } }, '−'), String(c.qty),
+        h('button', { 'aria-label': m.name + ' meer', onclick: () => { c.qty = Math.min(c.qty + 1, 20); renderCart(); } }, '+')));
     }));
     if (!cart.length) $('m-cart').append(h('li', { class: 'empty' }, 'Nog niets gekozen'));
     $('m-total').textContent = euro(total);
@@ -341,10 +355,16 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     const rows = [
       ['Voornaam', guest.name], ['Profiel aangemaakt', fmtDate(guest.createdAt)], ['Toestemming gegeven', fmtDate(guest.consentAt)],
       ['Laatste bezoek', fmtDate(guest.lastVisit)], ['Verwijderd na', `${keepDays(guest)} dagen zonder bezoek`], ['Vaste wensen', guest.wishes || '–'], ['Aantal bewaarde bestellingen', guest.orders.length],
+      ['Bestellingen bij de keuken', `${kitchenOrders(guest).length} (met je naam en wensen; een dag na het bestellen weg als ze zijn afgehandeld)`],
       ['Pincode', 'Niet opgeslagen. We bewaren alleen een versleutelde controlewaarde.']
     ];
     $('d-list').replaceChildren(...rows.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, String(v))]));
+    $('d-orders').replaceChildren(...guest.orders.slice().reverse().map(o => h('li', null, h('span', null,
+      h('strong', null, fmtDate(o.at)), ': ' + itemList(o) + (o.note ? ` (opmerking: ${o.note})` : '')))));
+    if (!guest.orders.length) $('d-orders').append(h('li', { class: 'empty' }, 'Nog geen bestellingen'));
+    $('d-sure').hidden = true;
   }
+  const kitchenOrders = g => db.queue.filter(o => o.guestId === g.id);
   // Profiel weg = naam en wensen ook uit de bestellingen. De keuken houdt alleen wat er gemaakt moet worden.
   function anonymise(o) { o.guest = 'Gast'; o.guestId = null; o.wishes = ''; }
   function removeGuest(g) {
@@ -356,15 +376,17 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
   }
   $('d-download').addEventListener('click', () => {
     const { pin, key, tries, lockedUntil, ...data } = guest;
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ ...data, keuken: kitchenOrders(guest) }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     h('a', { href: url, download: 'mijn-gegevens.json' }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   });
   $('d-delete').addEventListener('click', () => {
-    if (!confirm('Weet je zeker dat je je profiel en al je bestellingen wilt verwijderen?')) return;
-    removeGuest(guest); logout();
+    // Geen vraagvenster van de browser: dat houdt de automatische uitlog tegen
+    $('d-sure').hidden = false; $('d-sure').scrollIntoView({ block: 'nearest' });
   });
+  $('d-no').addEventListener('click', () => { $('d-sure').hidden = true; });
+  $('d-yes').addEventListener('click', () => { removeGuest(guest); logout(); });
 
   // ---------- Personeel ----------
   $('s-go').addEventListener('click', async () => {
@@ -379,7 +401,7 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     if (!s) return;
     if (good) {
       s.tries = 0; save(true);
-      if (onView('staff-login')) { staffOpen = true; go('staff'); } // niet als er intussen op Terug is getikt
+      if (onView('staff-login')) { staffOpen = true; handled = null; go('staff'); } // niet als er intussen op Terug is getikt
       return;
     }
     s.tries = (s.tries || 0) + 1;
@@ -403,7 +425,12 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
 
   $('st-notice-ok').addEventListener('click', () => { delete db.skipped; save(); renderStaff(); });
 
+  let handled = null; // laatst afgehandelde bestelling, om een verkeerde tik terug te draaien
   function renderOrders() {
+    const undo = handled && db.queue.find(o => o.id === handled.id && o.status === 'afgehaald');
+    $('o-undo').replaceChildren(...(undo ? [h('div', { class: 'card' },
+      h('p', { class: 'small' }, `Afgehandeld: ${undo.guest}, ${itemList(undo)}`),
+      h('button', { class: 'btn small ghost', onclick: () => setOrder(undo, handled.status) }, 'Zet terug'))] : []));
     const open = db.queue.filter(o => o.status !== 'afgehaald').sort((a, b) => a.at.localeCompare(b.at));
     $('o-list').replaceChildren(...open.map(o => h('div', { class: 'order ' + o.status },
       h('header', null, h('span', null, o.guest), h('span', null, fmtOrderTime(o.at) + ' · ' + (o.status === 'bezig' ? 'in bereiding' : o.status))),
@@ -417,6 +444,7 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     if (!open.length) $('o-list').append(h('p', { class: 'empty' }, 'Geen openstaande bestellingen.'));
   }
   function setOrder(o, status) {
+    handled = status === 'afgehaald' ? { id: o.id, status: o.status } : null;
     o.status = status;
     db.queue = db.queue.filter(x => x.status !== 'afgehaald' || Date.now() - new Date(x.at) < 864e5); // afgehandelde bestellingen na 24 uur weg
     save(); renderOrders();
@@ -440,7 +468,7 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
       h('td', null, h('input', { value: cat, maxLength: 30, 'aria-label': 'Categorie van ' + name, onchange: text(id, 'cat', 30) })),
       h('td', null, h('input', { value: price.toFixed(2).replace('.', ','), maxLength: 7, 'aria-label': 'Prijs van ' + name, onchange: e => editDish(id, m => { const p = parsePrice(e.target.value); $('mm-err').textContent = p === null ? PRICE_HINT : ''; if (p !== null) { m.price = p; save(); } e.target.value = m.price.toFixed(2).replace('.', ','); }) })),
       h('td', null, h('input', { type: 'checkbox', checked: available, 'aria-label': name + ' beschikbaar', onchange: e => editDish(id, m => { m.available = e.target.checked; save(); }) })),
-      h('td', null, h('button', { class: 'btn small ghost', onclick: () => editDish(id, m => { if (!confirm(`${m.name} van het menu verwijderen?`)) return; db.menu = db.menu.filter(x => x.id !== id); save(); renderMenuAdmin(); }) }, 'Verwijder')))));
+      h('td', null, h('button', { class: 'btn small ghost', onclick: () => editDish(id, m => { if (!sure(`${m.name} van het menu verwijderen?`)) return; db.menu = db.menu.filter(x => x.id !== id); save(); renderMenuAdmin(); }) }, 'Verwijder')))));
   }
   $('mm-add').addEventListener('click', () => {
     const name = clean(val('mm-name'), 50), cat = clean(val('mm-cat'), 30), price = parsePrice(val('mm-price'));
@@ -457,7 +485,7 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
       h('td', null,
         g.lockedUntil > Date.now() ? h('button', { class: 'btn small', onclick: () => { g.lockedUntil = 0; g.tries = 0; save(); renderGuests(); } }, 'Ontgrendel') : '',
         ' ',
-        h('button', { class: 'btn small ghost', onclick: () => { if (confirm(`Profiel van ${g.name} verwijderen?`)) { removeGuest(g); renderGuests(); } } }, 'Verwijder')))));
+        h('button', { class: 'btn small ghost', onclick: () => { if (sure(`Profiel van ${g.name} verwijderen?`)) { removeGuest(g); renderGuests(); } } }, 'Verwijder')))));
     if (!db.guests.length) $('g-body').append(h('tr', null, h('td', { colSpan: 4, class: 'empty' }, 'Nog geen gastprofielen.')));
   }
 
@@ -467,12 +495,12 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     $('cfg-ok').textContent = ''; $('cfg-err').textContent = '';
     if (!name || !isDays(days)) return ($('cfg-err').textContent = 'Vul een naam en een bewaartermijn tussen 1 en 730 dagen in.');
     const gone = db.guests.filter(g => expired(g, days)).length;
-    if (gone && !confirm(`Met een bewaartermijn van ${days} dagen ${gone === 1 ? 'wordt 1 gastprofiel' : `worden ${gone} gastprofielen`} nu verwijderd. Dit kan niet ongedaan worden gemaakt. Doorgaan?`)) return;
+    if (gone && !sure(`Met een bewaartermijn van ${days} dagen ${gone === 1 ? 'wordt 1 gastprofiel' : `worden ${gone} gastprofielen`} nu verwijderd. Dit kan niet ongedaan worden gemaakt. Doorgaan?`)) return;
     db.settings.name = name; db.settings.retentionDays = days; purge();
     if (save()) $('cfg-ok').textContent = 'Opgeslagen.';
   });
   function wipe() {
-    if (!confirm('Alles wissen? Dit kan niet ongedaan worden gemaakt.')) return;
+    if (!sure('Alles wissen? Dit kan niet ongedaan worden gemaakt.')) return;
     try { localStorage.removeItem(KEY); } catch (e) {}
     staffOpen = false; start();
   }

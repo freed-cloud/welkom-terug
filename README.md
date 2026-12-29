@@ -22,7 +22,7 @@ In mijn tijd in de horeca zag ik het elke dag: vaste gasten bestellen steeds het
 5. Bestellen zonder profiel kan ook.
 
 **Voor het personeel** (achter een eigen pincode)
-- Bestellingen volgen: nieuw → in bereiding → klaar → afgehandeld
+- Bestellingen volgen: nieuw → in bereiding → klaar → afgehandeld (een verkeerde tik op Afgehandeld is terug te zetten)
 - Menu beheren: gerechten, categorieën, prijzen en beschikbaarheid
 - Gastprofielen bekijken, ontgrendelen en verwijderen
 - Naam van de zaak en de bewaartermijn instellen
@@ -31,8 +31,8 @@ In mijn tijd in de horeca zag ik het elke dag: vaste gasten bestellen steeds het
 - **Toestemming vooraf:** zonder vinkje wordt er geen profiel bewaard.
 - **Dataminimalisatie:** alleen voornaam, vaste wensen en de laatste 30 bestellingen. Geen e-mail, telefoonnummer of achternaam.
 - **Bewaartermijn:** profielen worden automatisch verwijderd na een instelbaar aantal dagen zonder bezoek (standaard 180). Een langere termijn geldt niet voor gasten die voor een kortere toestemming gaven.
-- **Inzage en verwijdering:** de gast ziet onder *Mijn gegevens* alles wat er bewaard is, kan het downloaden en verwijdert zijn profiel met één knop (AVG art. 15, 17 en 20).
-- **Privacy op een gedeeld scherm:** na 90 seconden zonder aanraking gaat de tablet terug naar het begin, en op het beginscherm staat nooit iets van de vorige gast.
+- **Inzage en verwijdering:** de gast ziet onder *Mijn gegevens* alles wat er bewaard is, ook zijn bestellingen en opmerkingen, kan het downloaden en verwijdert zijn profiel met één knop (AVG art. 15, 17 en 20).
+- **Privacy op een gedeeld scherm:** na 90 seconden zonder aanraking gaat de tablet terug naar het begin, ook als hij in slaapstand was, en op het beginscherm staat nooit iets van de vorige gast.
 
 ## Beveiliging
 - Pincodes worden **nooit** opgeslagen, alleen een PBKDF2-SHA-256-hash met eigen salt per profiel (150.000 rondes).
@@ -62,7 +62,7 @@ npx playwright install chromium
 npm test
 ```
 
-De tests lopen in een echte browser door bestellen, inloggen, de lockout, de bewaartermijn, het verwijderen van een profiel en wat er gebeurt als de opslag vol of beschadigd is.
+De tests lopen in een echte browser door bestellen, inloggen, de lockout, de bewaartermijn, het verwijderen van een profiel, de slaapstand en wat er gebeurt als de opslag vol of beschadigd is.
 
 ## Status en roadmap
 Dit is een **werkende demo op één apparaat**. Voor gebruik in een echte zaak zijn deze stappen nodig:

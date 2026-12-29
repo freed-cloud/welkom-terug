@@ -24,7 +24,7 @@
     <input id="set-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
     <label for="set-pin2">Herhaal pincode</label>
     <input id="set-pin2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
-    <p class="error" id="set-err"></p>
+    <p class="error" role="alert" id="set-err"></p>
     <button class="btn big" id="set-go">Opslaan en starten</button>
   </section>
 
@@ -49,7 +49,7 @@
       <input id="w-name" maxlength="40" autocomplete="off">
       <label for="w-pin">Pincode (4 cijfers)</label>
       <input id="w-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off">
-      <p class="error" id="w-err"></p>
+      <p class="error" role="alert" id="w-err"></p>
       <button class="btn big" id="w-login">Inloggen</button>
     </div>
     <div class="row-btns">
@@ -73,7 +73,7 @@
       <label for="r-wish">Vaste wensen (optioneel)</label>
       <input id="r-wish" maxlength="120" placeholder="Bijv. koffie met havermelk, geen ui">
       <label class="check"><input type="checkbox" id="r-consent"> <span id="r-consent-txt"></span></label>
-      <p class="error" id="r-err"></p>
+      <p class="error" role="alert" id="r-err"></p>
       <button class="btn big" id="r-go">Profiel aanmaken</button>
     </div>
     <button class="btn ghost" data-go="welcome">Terug</button>
@@ -113,7 +113,7 @@
         <p class="total">Totaal <strong id="m-total">€ 0,00</strong></p>
         <label for="m-note">Opmerking voor de keuken</label>
         <input id="m-note" maxlength="140">
-        <p class="error" id="m-err"></p>
+        <p class="error" role="alert" id="m-err"></p>
         <button class="btn big" id="m-order">Bestelling plaatsen</button>
       </aside>
     </div>
@@ -132,11 +132,20 @@
     <h1>Mijn gegevens</h1>
     <p>Dit is alles wat deze zaak over je bewaart. Je kunt het downloaden of je profiel direct verwijderen.</p>
     <div class="card"><dl id="d-list"></dl></div>
+    <div class="card">
+      <h2>Je bewaarde bestellingen</h2>
+      <ul class="plain" id="d-orders"></ul>
+    </div>
     <p class="small">Let op: het bestand komt op deze tablet te staan. Vraag het personeel om het aan je te geven en daarna te wissen.</p>
     <div class="row-btns">
       <button class="btn" id="d-download">Download mijn gegevens</button>
       <button class="btn danger" id="d-delete">Verwijder mijn profiel</button>
       <button class="btn ghost" data-go="back">Terug</button>
+    </div>
+    <div class="card" id="d-sure" role="alert" hidden>
+      <p>Weet je zeker dat je je profiel en al je bestellingen wilt verwijderen? Dit kan niet ongedaan worden gemaakt.</p>
+      <button class="btn danger" id="d-yes">Ja, verwijder alles</button>
+      <button class="btn ghost" id="d-no">Nee, bewaar mijn profiel</button>
     </div>
   </section>
 
@@ -146,7 +155,7 @@
     <div class="card">
       <label for="s-pin">Personeelspincode</label>
       <input id="s-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off">
-      <p class="error" id="s-err"></p>
+      <p class="error" role="alert" id="s-err"></p>
       <button class="btn big" id="s-go">Openen</button>
     </div>
     <button class="btn ghost" data-go="welcome">Terug</button>
@@ -159,7 +168,7 @@
       <button class="btn ghost" id="st-out">Sluiten</button>
     </div>
     <div class="card" id="st-notice" hidden>
-      <p class="error" id="st-notice-txt"></p>
+      <p class="error" role="alert" id="st-notice-txt"></p>
       <button class="btn small" id="st-notice-ok">Gezien</button>
     </div>
     <nav class="tabs">
@@ -168,7 +177,7 @@
       <button data-tab="guests">Gasten</button>
       <button data-tab="settings">Instellingen</button>
     </nav>
-    <div class="tab" id="t-orders"><div id="o-list"></div></div>
+    <div class="tab" id="t-orders"><div id="o-undo"></div><div id="o-list"></div></div>
     <div class="tab" id="t-menu">
       <div class="scroll"><table class="grid"><thead><tr><th>Gerecht</th><th>Categorie</th><th>Prijs (€)</th><th>Beschikbaar</th><th></th></tr></thead><tbody id="mm-body"></tbody></table></div>
       <div class="add-row">
@@ -177,7 +186,7 @@
         <input id="mm-price" placeholder="Prijs" inputmode="decimal" maxlength="7">
         <button class="btn" id="mm-add">Toevoegen</button>
       </div>
-      <p class="error" id="mm-err"></p>
+      <p class="error" role="alert" id="mm-err"></p>
     </div>
     <div class="tab" id="t-guests">
       <p class="small">Profielen worden automatisch verwijderd als een gast <span id="g-ret"></span> dagen niet is geweest. Ging een gast akkoord met een kortere termijn, dan geldt die.</p>
@@ -189,8 +198,8 @@
       <label for="cfg-ret">Bewaartermijn gastprofielen (dagen)</label>
       <input id="cfg-ret" inputmode="numeric" maxlength="4">
       <button class="btn" id="cfg-save">Opslaan</button>
-      <p class="error" id="cfg-err"></p>
-      <p class="ok" id="cfg-ok"></p>
+      <p class="error" role="alert" id="cfg-err"></p>
+      <p class="ok" role="status" id="cfg-ok"></p>
       <h2>Alles wissen</h2>
       <p class="small">Verwijdert alle gasten, bestellingen, het menu en de instellingen van dit apparaat.</p>
       <button class="btn danger" id="cfg-wipe">Alles wissen</button>

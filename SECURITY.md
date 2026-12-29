@@ -11,7 +11,7 @@ Welkom Terug draait op een tablet die door veel verschillende gasten wordt aange
 | Pincode raden via een nieuw profiel | Per voornaam hooguit 5 nieuwe profielen per 15 minuten. Zonder die grens kon je via de melding "Kies een andere pincode" de lockout omzeilen. De voornaam wordt hiervoor hooguit een kwartier onthouden. |
 | Uitzoeken welke namen bestaan | Inloggen geeft altijd dezelfde melding, of de naam nu bestaat, niet bestaat of op slot zit. Bij een onbekende naam rekent de app even lang. |
 | Timing-aanvallen op de vergelijking | Hashes worden in constante tijd vergeleken. |
-| Volgende gast ziet gegevens van de vorige | Na 90 seconden zonder aanraking terug naar het begin. Het beginscherm wist alle velden. Het beheerscherm sluit na 5 minuten. |
+| Volgende gast ziet gegevens van de vorige | Na 90 seconden zonder aanraking terug naar het begin. Het beginscherm wist alle velden. Het beheerscherm sluit na 5 minuten. Dat geldt ook na slaapstand: de eerste tik opent dan het beginscherm. Een antwoord op een vraag die te lang openstond, telt niet. |
 | Kwaadaardige invoer (XSS) | Invoer wordt altijd als tekst weergegeven (`textContent`), nooit als HTML. Velden hebben een maximale lengte en stuurtekens worden verwijderd. |
 | Code van buitenaf | Strikte Content Security Policy: alleen eigen scripts en stijlen, `connect-src 'none'`, geen inline code. |
 | Clickjacking | De app weigert te draaien in een frame van een andere site. |

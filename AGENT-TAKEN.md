@@ -29,6 +29,9 @@ Bovenste open taak eerst. Afgevinkt = klaar en in een pull request.
 - [x] De opmerking van een afgebroken bestelling ging mee met de volgende bestelling van dezelfde gast.
 - [x] Een bestelling die van gisteren is blijven staan, leek van vandaag. Nu staat de datum erbij.
 - [x] De tests draaien op GitHub bij elke pull request.
+- [x] Tablet uit slaapstand: de vorige gast (of het beheer) stond nog open, en een tik verlengde dat.
+- [x] Een openstaande vraag ("Weet je zeker...") hield de automatische uitlog tegen. De volgende kon dan op OK tikken.
+- [x] Een verkeerde tik op Afgehandeld was niet terug te draaien. Nu staat er Zet terug, voor de laatste bestelling.
 - [ ] Het beheerscherm sluit na 5 minuten zonder aanraking. Daarna ziet de keuken geen nieuwe bestellingen, zonder melding. Freddy: op het beginscherm "Personeel (2 nieuw)" tonen (zonder namen), of het keukenscherm open laten staan?
 - [ ] De personeelspincode is niet te wijzigen zonder alles te wissen. Freddy: toevoegen?
 - [ ] Profielen van voor deze versie weten niet voor welke termijn de gast toestemming gaf. Daarvoor geldt de ingestelde termijn.
@@ -36,6 +39,9 @@ Bovenste open taak eerst. Afgevinkt = klaar en in een pull request.
 
 ## 3. Afwerking
 
+- [x] Mijn gegevens zei "alles", maar toonde alleen het aantal bestellingen. Nu ook de bestellingen, de opmerkingen en wat er bij de keuken staat.
+- [x] Lichte teksten waren slecht leesbaar, schermlezers lazen foutmeldingen niet voor, en de knoppen + en - noemden het gerecht niet.
+- [ ] Nakijken op een echte tablet: slaapstand en snel tikken op + (mag niet inzoomen). Hier alleen nagebootst in Chromium.
 - [x] Telefoon: het menubeheer liep buiten beeld.
 - [ ] Een gast kan vaste wensen niet zelf aanpassen, alleen het profiel verwijderen en opnieuw maken. Freddy: toevoegen? De AVG geeft gasten recht op correctie.
 - [ ] Roadmap in de README (backend, kassakoppeling, talen, allergenen) zijn nieuwe functies: keuze van Freddy.
