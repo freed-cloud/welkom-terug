@@ -32,6 +32,10 @@ Bovenste open taak eerst. Afgevinkt = klaar en in een pull request.
 - [x] Tablet uit slaapstand: de vorige gast (of het beheer) stond nog open, en een tik verlengde dat.
 - [x] Een openstaande vraag ("Weet je zeker...") hield de automatische uitlog tegen. De volgende kon dan op OK tikken.
 - [x] Een verkeerde tik op Afgehandeld was niet terug te draaien. Nu staat er Zet terug, voor de laatste bestelling.
+- [x] Een naam (of foutmelding) op het beginscherm bleef voor altijd staan als iemand wegliep.
+- [x] De velden voor vaste wensen en de opmerking stonden toe dat de browser eerdere invoer van andere gasten voorstelt.
+- [x] De bestelling verdween na 90 seconden zonder waarschuwing. Nu staat er 15 seconden van tevoren "Ben je er nog?".
+- [x] Profiel verwijderen terwijl de keuken nog bezig is: de wensen ("geen noten") verdwenen daar stil. Nu staat dat erbij, voor de gast en het personeel.
 - [ ] Het beheerscherm sluit na 5 minuten zonder aanraking. Daarna ziet de keuken geen nieuwe bestellingen, zonder melding. Freddy: op het beginscherm "Personeel (2 nieuw)" tonen (zonder namen), of het keukenscherm open laten staan?
 - [ ] De personeelspincode is niet te wijzigen zonder alles te wissen. Freddy: toevoegen?
 - [ ] Profielen van voor deze versie weten niet voor welke termijn de gast toestemming gaf. Daarvoor geldt de ingestelde termijn.
@@ -42,6 +46,7 @@ Bovenste open taak eerst. Afgevinkt = klaar en in een pull request.
 - [x] Mijn gegevens zei "alles", maar toonde alleen het aantal bestellingen. Nu ook de bestellingen, de opmerkingen en wat er bij de keuken staat.
 - [x] Lichte teksten waren slecht leesbaar, schermlezers lazen foutmeldingen niet voor, en de knoppen + en - noemden het gerecht niet.
 - [ ] Nakijken op een echte tablet: slaapstand en snel tikken op + (mag niet inzoomen). Hier alleen nagebootst in Chromium.
+- [x] Enter op het schermtoetsenbord deed niets bij instellen, profiel maken en het menu.
 - [x] Telefoon: het menubeheer liep buiten beeld.
 - [ ] Een gast kan vaste wensen niet zelf aanpassen, alleen het profiel verwijderen en opnieuw maken. Freddy: toevoegen? De AVG geeft gasten recht op correctie.
 - [ ] Roadmap in de README (backend, kassakoppeling, talen, allergenen) zijn nieuwe functies: keuze van Freddy.

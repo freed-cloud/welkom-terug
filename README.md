@@ -32,7 +32,7 @@ In mijn tijd in de horeca zag ik het elke dag: vaste gasten bestellen steeds het
 - **Dataminimalisatie:** alleen voornaam, vaste wensen en de laatste 30 bestellingen. Geen e-mail, telefoonnummer of achternaam.
 - **Bewaartermijn:** profielen worden automatisch verwijderd na een instelbaar aantal dagen zonder bezoek (standaard 180). Een langere termijn geldt niet voor gasten die voor een kortere toestemming gaven.
 - **Inzage en verwijdering:** de gast ziet onder *Mijn gegevens* alles wat er bewaard is, ook zijn bestellingen en opmerkingen, kan het downloaden en verwijdert zijn profiel met één knop (AVG art. 15, 17 en 20).
-- **Privacy op een gedeeld scherm:** na 90 seconden zonder aanraking gaat de tablet terug naar het begin, ook als hij in slaapstand was, en op het beginscherm staat nooit iets van de vorige gast.
+- **Privacy op een gedeeld scherm:** na 90 seconden zonder aanraking gaat de tablet terug naar het begin, ook als hij in slaapstand was. Een kwartminuut van tevoren vraagt het scherm *Ben je er nog?* Ook een naam die iemand op het beginscherm intypt en laat staan, verdwijnt na 90 seconden.
 
 ## Beveiliging
 - Pincodes worden **nooit** opgeslagen, alleen een PBKDF2-SHA-256-hash met eigen salt per profiel (150.000 rondes).

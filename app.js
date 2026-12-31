@@ -15,6 +15,7 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
   const LOCK_MINUTES = 15;
   const IDLE_SECONDS = 90;      // gastscherm gaat na zoveel seconden stilte terug naar het begin
   const STAFF_IDLE_SECONDS = 300;
+  const WARN_SECONDS = 15;      // zo lang van tevoren staat er "Ben je er nog?"
 
   const DEMO_MENU = [
     ['Koffie', 'Warme dranken', 2.9], ['Cappuccino', 'Warme dranken', 3.4], ['Thee', 'Warme dranken', 2.7],
@@ -136,14 +137,19 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
   }
 
   // Automatisch terug naar het begin, zodat de volgende gast niets van de vorige ziet
-  let idleTimer, idleAt = Infinity;
+  let idleTimer, warnTimer, idleAt = Infinity;
+  // Op het beginscherm hoeft alleen iets weg als er iets staat, zoals de naam van iemand die wegliep
+  const welcomeUsed = () => ['w-name', 'w-pin'].some(i => $(i).value !== '') || $('w-err').textContent !== '';
   function resetIdle() {
-    clearTimeout(idleTimer); idleAt = Infinity;
+    clearTimeout(idleTimer); clearTimeout(warnTimer); idleAt = Infinity;
+    $('idle-warn').hidden = true;
     const active = document.querySelector('.view.active');
-    if (!active || ['v-welcome', 'v-setup', 'v-broken'].includes(active.id)) return;
+    if (!active || ['v-setup', 'v-broken'].includes(active.id)) return;
+    if (active.id === 'v-welcome' && !welcomeUsed()) return;
     const secs = staffOpen ? STAFF_IDLE_SECONDS : (active.id === 'v-done' ? 8 : IDLE_SECONDS);
     idleAt = Date.now() + secs * 1000;
     idleTimer = setTimeout(logout, secs * 1000);
+    if (!['v-welcome', 'v-done'].includes(active.id)) warnTimer = setTimeout(() => { $('idle-warn').hidden = false; }, (secs - WARN_SECONDS) * 1000);
   }
   // In slaapstand of achter een open vraagvenster staat de timer stil. Daarom ook naar de klok kijken.
   function tooLate() {
@@ -151,13 +157,29 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     logout(); return true;
   }
   ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, e => {
-    if (!tooLate()) return resetIdle();
-    e.preventDefault(); e.stopPropagation(); // deze tik hoorde bij het scherm van de vorige
+    if (tooLate()) { e.preventDefault(); e.stopPropagation(); return; } // deze tik hoorde bij het scherm van de vorige
+    // De waarschuwing pas bij de klik weghalen, anders komt de tik op de knop eronder terecht
+    if (e.target !== $('idle-warn')) resetIdle();
   }, { capture: true }));
+  $('idle-warn').addEventListener('click', resetIdle);
+  document.addEventListener('input', resetIdle); // de eerste letter staat er pas na keydown
   document.addEventListener('visibilitychange', tooLate);
   ['pageshow', 'focus'].forEach(ev => window.addEventListener(ev, tooLate));
   // Een antwoord dat pas komt als het scherm al dicht had moeten zijn, telt niet
   const sure = question => { const yes = confirm(question); return !tooLate() && yes; };
+
+  // Enter op het schermtoetsenbord: naar het volgende veld, of versturen vanaf het laatste
+  const onEnter = (id, act) => $(id).addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); act(); } });
+  function enterFlow(fields, button) {
+    fields.forEach((id, i) => onEnter(id, () => { if (i < fields.length - 1 && !$(fields[i + 1]).value) $(fields[i + 1]).focus(); else $(button).click(); }));
+  }
+  enterFlow(['set-name', 'set-pin', 'set-pin2'], 'set-go');
+  enterFlow(['w-name', 'w-pin'], 'w-login');
+  enterFlow(['r-name', 'r-pin', 'r-pin2'], 'r-go');
+  enterFlow(['r-wish'], 'r-go');
+  enterFlow(['s-pin'], 's-go');
+  enterFlow(['mm-name', 'mm-cat', 'mm-price'], 'mm-add');
+  enterFlow(['cfg-name', 'cfg-ret'], 'cfg-save');
 
   // ---------- Eerste keer instellen ----------
   $('set-go').addEventListener('click', async () => {
@@ -215,7 +237,6 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
       $('w-err').textContent = `We herkennen deze combinatie niet. Controleer je voornaam en pincode. Na ${MAX_TRIES} foute pogingen moet je ${LOCK_MINUTES} minuten wachten, of vraag het personeel.`;
     } finally { $('w-login').disabled = false; $('w-pin').value = ''; }
   });
-  $('w-pin').addEventListener('keydown', e => { if (e.key === 'Enter') $('w-login').click(); });
   $('w-new').addEventListener('click', () => go('register'));
   $('w-anon').addEventListener('click', () => { guest = { anon: true }; cart = []; go('menu'); });
   $('w-staff').addEventListener('click', () => go('staff-login'));
@@ -364,6 +385,8 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     if (!guest.orders.length) $('d-orders').append(h('li', { class: 'empty' }, 'Nog geen bestellingen'));
     $('d-sure').hidden = true;
   }
+  // Wensen die de keuken nog nodig heeft: zonder profiel verdwijnen ze ook daar ("geen noten")
+  const pendingWishes = g => (kitchenOrders(g).find(o => (o.status === 'nieuw' || o.status === 'bezig') && o.wishes) || {}).wishes || '';
   const kitchenOrders = g => db.queue.filter(o => o.guestId === g.id);
   // Profiel weg = naam en wensen ook uit de bestellingen. De keuken houdt alleen wat er gemaakt moet worden.
   function anonymise(o) { o.guest = 'Gast'; o.guestId = null; o.wishes = ''; }
@@ -383,6 +406,9 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
   });
   $('d-delete').addEventListener('click', () => {
     // Geen vraagvenster van de browser: dat houdt de automatische uitlog tegen
+    const wishes = pendingWishes(guest);
+    $('d-kitchen').hidden = !wishes;
+    $('d-kitchen').textContent = wishes ? `Let op: de keuken is nog met je bestelling bezig. Je vaste wensen (${wishes}) verdwijnen daar ook. Geef ze zelf door aan het personeel.` : '';
     $('d-sure').hidden = false; $('d-sure').scrollIntoView({ block: 'nearest' });
   });
   $('d-no').addEventListener('click', () => { $('d-sure').hidden = true; });
@@ -409,7 +435,6 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
     save(true);
     $('s-err').textContent = s.lockedUntil > now ? `Te veel foute pogingen. Wacht ${LOCK_MINUTES} minuten.` : 'Onjuiste pincode.';
   });
-  $('s-pin').addEventListener('keydown', e => { if (e.key === 'Enter') $('s-go').click(); });
   $('st-out').addEventListener('click', logout);
 
   let tab = 'orders';
@@ -485,7 +510,7 @@ if (window.top !== window.self) { document.documentElement.hidden = true; try { 
       h('td', null,
         g.lockedUntil > Date.now() ? h('button', { class: 'btn small', onclick: () => { g.lockedUntil = 0; g.tries = 0; save(); renderGuests(); } }, 'Ontgrendel') : '',
         ' ',
-        h('button', { class: 'btn small ghost', onclick: () => { if (sure(`Profiel van ${g.name} verwijderen?`)) { removeGuest(g); renderGuests(); } } }, 'Verwijder')))));
+        h('button', { class: 'btn small ghost', onclick: () => { const w = pendingWishes(g); if (sure(`Profiel van ${g.name} verwijderen?` + (w ? ` Er staat nog een bestelling open. De vaste wensen (${w}) verdwijnen daar ook, dus geef ze eerst door aan de keuken.` : ''))) { removeGuest(g); renderGuests(); } } }, 'Verwijder')))));
     if (!db.guests.length) $('g-body').append(h('tr', null, h('td', { colSpan: 4, class: 'empty' }, 'Nog geen gastprofielen.')));
   }
 

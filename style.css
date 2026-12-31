@@ -71,3 +71,6 @@ table.grid input[type=checkbox]{width:auto}
 .scroll{overflow-x:auto}
 @media(max-width:640px){#t-menu table.grid{min-width:560px}}
 .order .btn,#st-notice .btn{margin:.5rem .4rem 0 0}
+#d-kitchen{font-weight:600}
+.idle-warn{position:fixed;left:50%;top:.8rem;transform:translateX(-50%);width:min(92vw,560px);background:var(--ink);color:#fff;border-radius:14px;padding:1rem 1.2rem;text-align:center;font-weight:600;cursor:pointer;z-index:10;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+.idle-warn[hidden]{display:none}

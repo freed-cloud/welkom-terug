@@ -71,7 +71,7 @@
       <label for="r-pin2">Herhaal pincode</label>
       <input id="r-pin2" type="password" inputmode="numeric" maxlength="4" autocomplete="off">
       <label for="r-wish">Vaste wensen (optioneel)</label>
-      <input id="r-wish" maxlength="120" placeholder="Bijv. koffie met havermelk, geen ui">
+      <input id="r-wish" maxlength="120" autocomplete="off" placeholder="Bijv. koffie met havermelk, geen ui">
       <label class="check"><input type="checkbox" id="r-consent"> <span id="r-consent-txt"></span></label>
       <p class="error" role="alert" id="r-err"></p>
       <button class="btn big" id="r-go">Profiel aanmaken</button>
@@ -112,7 +112,7 @@
         <ul class="plain" id="m-cart"></ul>
         <p class="total">Totaal <strong id="m-total">€ 0,00</strong></p>
         <label for="m-note">Opmerking voor de keuken</label>
-        <input id="m-note" maxlength="140">
+        <input id="m-note" maxlength="140" autocomplete="off">
         <p class="error" role="alert" id="m-err"></p>
         <button class="btn big" id="m-order">Bestelling plaatsen</button>
       </aside>
@@ -144,6 +144,7 @@
     </div>
     <div class="card" id="d-sure" role="alert" hidden>
       <p>Weet je zeker dat je je profiel en al je bestellingen wilt verwijderen? Dit kan niet ongedaan worden gemaakt.</p>
+      <p id="d-kitchen" hidden></p>
       <button class="btn danger" id="d-yes">Ja, verwijder alles</button>
       <button class="btn ghost" id="d-no">Nee, bewaar mijn profiel</button>
     </div>
@@ -206,5 +207,8 @@
     </div>
   </section>
 </main>
+
+<!-- Vlak voordat het scherm vanzelf teruggaat. Elke tik op het scherm telt. -->
+<div class="idle-warn" id="idle-warn" role="alert" hidden>Ben je er nog? Tik om verder te gaan. Anders gaat dit scherm terug naar het begin.</div>
 </body>
 </html>

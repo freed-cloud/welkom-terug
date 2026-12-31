@@ -564,3 +564,111 @@ test('per ongeluk Afgehandeld: de bestelling is terug te zetten', async () => {
   assert.equal(await page.locator('#o-undo button').count(), 0);
   assert.deepEqual((await db()).queue.map(o => o.status).sort(), ['bezig', 'nieuw']);
 });
+
+// ---------- Beginscherm en volgende gast ----------
+test('beginscherm: een ingetypte naam blijft niet staan voor de volgende gast', async () => {
+  await profiel('Sanne', '7302'); await page.click('#m-cancel'); await page.click('#b-out');
+  await login('Sanne', '9051'); // mislukt, gast loopt weg
+  assert.notEqual(await tekst('w-err'), '');
+  await page.clock.fastForward(91000);
+  assert.equal(await page.inputValue('#w-name'), '');
+  assert.equal(await tekst('w-err'), '');
+  // Ook alleen getypt, zonder ergens op te tikken
+  await page.focus('#w-name'); await page.keyboard.type('S');
+  await page.clock.fastForward(91000);
+  assert.equal(await page.inputValue('#w-name'), '');
+});
+
+test('beginscherm: wie nog bezig is raakt niets kwijt, en op een leeg scherm telt de eerste tik', async () => {
+  await page.fill('#w-name', 'Sanne');
+  await page.clock.fastForward(60000);
+  await page.click('#w-pin'); await page.keyboard.type('73');
+  await page.clock.fastForward(60000);
+  assert.equal(await page.inputValue('#w-name'), 'Sanne');
+  await page.clock.fastForward(40000);
+  assert.equal(await page.inputValue('#w-name'), '');
+  await page.evaluate(() => { const t = Date.now() + 3600000; Date.now = () => t; }); // slaapstand
+  await page.click('#w-anon');
+  await scherm('menu');
+});
+
+test('de browser onthoudt niets wat een gast intypt', async () => {
+  const open = await page.$$eval('#v-welcome input, #v-register input, #v-menu input, #v-staff-login input',
+    els => els.filter(e => e.type !== 'checkbox' && e.autocomplete !== 'off').map(e => e.id));
+  assert.deepEqual(open, []);
+});
+
+test('waarschuwing voordat het scherm teruggaat, en een tik houdt de bestelling vast', async () => {
+  await page.click('#w-anon'); await page.click('[aria-label="Koffie toevoegen"]');
+  await page.clock.fastForward(60000);
+  assert.ok(!await page.isVisible('#idle-warn'));
+  await page.clock.fastForward(16000);
+  assert.ok(await page.isVisible('#idle-warn'));
+  await page.click('#idle-warn');
+  assert.ok(!await page.isVisible('#idle-warn'));
+  await page.clock.fastForward(60000);
+  await scherm('menu'); assert.match(await tekst('m-cart'), /Koffie/);
+  await page.clock.fastForward(31000);
+  await scherm('welcome'); assert.ok(!await page.isVisible('#idle-warn'));
+});
+
+test('profiel verwijderen met een bestelling bij de keuken: de gast leest dat zijn wensen daar ook weggaan', async () => {
+  await profiel('Sanne', '7302', 'geen noten'); await page.click('#m-cancel');
+  await page.click('#b-data'); await page.click('#d-delete');
+  assert.ok(!await page.isVisible('#d-kitchen')); // nog niets besteld
+  await page.click('#d-no'); await page.click('#v-mydata [data-go]'); await page.click('#b-menu'); await bestel('Uitsmijter');
+  await login('Sanne', '7302'); await scherm('back'); await page.click('#b-data'); await page.click('#d-delete');
+  assert.match(await tekst('d-kitchen'), /geen noten/);
+  assert.ok(await page.isVisible('#d-kitchen'));
+});
+
+test('personeel verwijdert een profiel met een open bestelling: de vraag noemt de wensen', async () => {
+  await profiel('Sanne', '7302', 'geen noten'); await bestel('Uitsmijter');
+  await personeel('guests');
+  const vraag = page.waitForEvent('dialog').then(d => d.message());
+  await page.click('#g-body button');
+  assert.match(await vraag, /geen noten/);
+});
+
+test('Enter op het toetsenbord werkt in elk formulier', async () => {
+  await page.click('#w-new');
+  await page.fill('#r-name', 'Sanne'); await page.fill('#r-pin', '7302'); await page.fill('#r-pin2', '7302'); await page.check('#r-consent');
+  await page.press('#r-pin2', 'Enter'); await scherm('menu');
+  await page.click('#m-cancel'); await page.click('#b-out');
+  await page.fill('#w-name', 'Sanne'); await page.press('#w-name', 'Enter');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'w-pin');
+  await personeel('menu');
+  await page.fill('#mm-name', 'Wafel'); await page.fill('#mm-cat', 'Zoet'); await page.fill('#mm-price', '4,50');
+  await page.press('#mm-price', 'Enter');
+  assert.ok((await db()).menu.some(m => m.name === 'Wafel'));
+});
+
+test('Enter maakt niet twee profielen', async () => {
+  await page.click('#w-new');
+  await page.fill('#r-name', 'Sanne'); await page.fill('#r-pin', '7302'); await page.fill('#r-pin2', '7302'); await page.check('#r-consent');
+  await page.focus('#r-pin2'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+  await scherm('menu');
+  assert.equal((await db()).guests.length, 1);
+});
+
+test('tik op de waarschuwing raakt niet de knop die eronder ligt', async () => {
+  const touch = await browser.newContext({ locale: 'nl-NL', hasTouch: true, viewport: { width: 390, height: 700 } });
+  try {
+    const p = await touch.newPage(); p.setDefaultTimeout(5000);
+    await p.clock.install({ time: new Date('2026-12-24T12:00:00+01:00') });
+    await p.goto(base);
+    await p.fill('#set-name', 'Café Test'); await p.fill('#set-pin', '482915'); await p.fill('#set-pin2', '482915');
+    await p.click('#set-go'); await p.click('#w-anon'); await p.click('[aria-label="Koffie toevoegen"]');
+    await p.clock.fastForward(76000);
+    // Schuif Bestelling plaatsen precies onder de waarschuwing
+    await p.evaluate(() => {
+      const b = document.getElementById('m-order'), w = document.getElementById('idle-warn').getBoundingClientRect();
+      Object.assign(b.style, { position: 'fixed', left: w.left + 'px', top: w.top + 'px', width: w.width + 'px', height: w.height + 'px', margin: 0 });
+    });
+    await p.tap('#idle-warn');
+    await p.waitForTimeout(100);
+    assert.ok(await p.isVisible('#v-menu'));
+    assert.ok(!await p.isVisible('#idle-warn'));
+    assert.equal((await p.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY)).queue.length, 0);
+  } finally { await touch.close(); }
+});
