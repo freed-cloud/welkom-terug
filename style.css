@@ -1,8 +1,9 @@
 :root{
-  --bg:#f7f3ec; --card:#fff; --ink:#2a2420; --muted:#7a6f66; --line:#e6ddd1;
+  --bg:#f7f3ec; --card:#fff; --ink:#2a2420; --muted:#6b6058; --line:#e6ddd1;
   --accent:#b5532d; --accent-ink:#fff; --accent-soft:#f6e3d8; --ok:#2f7a4d; --danger:#a3261b;
 }
 *{box-sizing:border-box}
+button,input,label,a{touch-action:manipulation} /* snel tikken op + zoomt anders in op een iPad */
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.5;font-size:18px;-webkit-tap-highlight-color:transparent}
 .demo-bar{background:var(--ink);color:#e9e1d8;font-size:.8rem;text-align:center;padding:.35rem .8rem}
@@ -27,13 +28,13 @@ input:focus{outline:3px solid var(--accent-soft);border-color:var(--accent)}
 .btn.danger{background:var(--danger)}
 .btn.small{padding:.35rem .7rem;font-size:.85rem;margin:0}
 .row-btns{display:flex;flex-wrap:wrap;gap:.2rem}
-.staff-link{position:fixed;right:1rem;bottom:1rem;background:none;border:0;color:var(--muted);font:inherit;font-size:.8rem;cursor:pointer;opacity:.7}
+.staff-link{position:fixed;right:1rem;bottom:1rem;background:none;border:0;color:var(--muted);font:inherit;font-size:.8rem;cursor:pointer;padding:.6rem}
 .error{color:var(--danger);min-height:1.2em;margin:.6rem 0 0;font-size:.9rem}
 .ok{color:var(--ok);min-height:1.2em;font-size:.9rem}
 ul.plain{list-style:none;padding:0;margin:0}
 ul.plain li{padding:.45rem 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:.6rem;align-items:center}
 .chips{display:flex;flex-wrap:wrap;gap:.5rem}
-.chip{background:var(--accent-soft);color:var(--accent);border:0;border-radius:99px;padding:.5rem .9rem;font:inherit;font-weight:600;cursor:pointer}
+.chip{background:var(--accent-soft);color:#9c4523;border:0;border-radius:99px;padding:.5rem .9rem;font:inherit;font-weight:600;cursor:pointer}
 .wish{color:var(--muted);font-style:italic}
 .menu-head{display:flex;justify-content:space-between;align-items:center;gap:1rem}
 .menu-layout{display:grid;grid-template-columns:1.6fr 1fr;gap:1.5rem;align-items:start}
@@ -67,3 +68,9 @@ table.grid input[type=checkbox]{width:auto}
 .order header{display:flex;justify-content:space-between;gap:1rem;font-weight:600}
 .order ul{margin:.4rem 0;padding-left:1.1rem}
 .empty{color:var(--muted);font-style:italic}
+.scroll{overflow-x:auto}
+@media(max-width:640px){#t-menu table.grid{min-width:560px}}
+.order .btn,#st-notice .btn{margin:.5rem .4rem 0 0}
+#d-kitchen{font-weight:600}
+.idle-warn{position:fixed;left:50%;top:.8rem;transform:translateX(-50%);width:min(92vw,560px);background:var(--ink);color:#fff;border-radius:14px;padding:1rem 1.2rem;text-align:center;font-weight:600;cursor:pointer;z-index:10;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+.idle-warn[hidden]{display:none}
