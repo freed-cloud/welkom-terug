@@ -46,7 +46,7 @@
     <p class="lead">Ben je hier eerder geweest? Log in met je voornaam en pincode, dan staat je vorige bestelling klaar.</p>
     <div class="card">
       <label for="w-name">Voornaam</label>
-      <input id="w-name" maxlength="40" autocomplete="off">
+      <input id="w-name" maxlength="40" autocomplete="off" autocorrect="off" spellcheck="false">
       <label for="w-pin">Pincode (4 cijfers)</label>
       <input id="w-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off">
       <p class="error" role="alert" id="w-err"></p>
@@ -65,7 +65,7 @@
     <p class="lead">Maak een profiel aan. Dan onthouden we wat je bestelt, zodat je het de volgende keer met één tik opnieuw kunt kiezen.</p>
     <div class="card">
       <label for="r-name">Voornaam</label>
-      <input id="r-name" maxlength="40" autocomplete="off">
+      <input id="r-name" maxlength="40" autocomplete="off" autocorrect="off" spellcheck="false">
       <label for="r-pin">Kies een pincode (4 cijfers)</label>
       <input id="r-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off">
       <label for="r-pin2">Herhaal pincode</label>
@@ -173,7 +173,7 @@
       <button class="btn small" id="st-notice-ok">Gezien</button>
     </div>
     <nav class="tabs">
-      <button data-tab="orders" class="active">Bestellingen</button>
+      <button data-tab="orders" id="tab-orders" class="active">Bestellingen</button>
       <button data-tab="menu">Menu</button>
       <button data-tab="guests">Gasten</button>
       <button data-tab="settings">Instellingen</button>

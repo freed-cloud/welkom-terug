@@ -22,7 +22,7 @@ In mijn tijd in de horeca zag ik het elke dag: vaste gasten bestellen steeds het
 5. Bestellen zonder profiel kan ook.
 
 **Voor het personeel** (achter een eigen pincode)
-- Bestellingen volgen: nieuw → in bereiding → klaar → afgehandeld (een verkeerde tik op Afgehandeld is terug te zetten)
+- Bestellingen volgen: nieuw → in bereiding → klaar → afgehandeld (een verkeerde tik op Afgehandeld is terug te zetten). Het tabblad laat zien hoeveel er nieuw zijn, ook als je in Menu of Instellingen bezig bent
 - Menu beheren: gerechten, categorieën, prijzen en beschikbaarheid
 - Gastprofielen bekijken, ontgrendelen en verwijderen
 - Naam van de zaak en de bewaartermijn instellen

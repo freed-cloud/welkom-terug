@@ -672,3 +672,93 @@ test('tik op de waarschuwing raakt niet de knop die eronder ligt', async () => {
     assert.equal((await p.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY)).queue.length, 0);
   } finally { await touch.close(); }
 });
+
+// ---------- 1 januari ----------
+const keuken = async () => {
+  const p = await ctx.newPage(); p.setDefaultTimeout(5000); p.on('dialog', d => d.accept()); p.on('pageerror', e => fouten.push(e.message));
+  await p.clock.install({ time: new Date('2026-12-24T12:00:00+01:00') });
+  await p.goto(base);
+  await p.click('#w-staff'); await p.fill('#s-pin', '482915'); await p.click('#s-go'); await p.waitForSelector('#v-staff.active');
+  return p;
+};
+const wachtOp = (p, id, re) => p.waitForFunction(([i, r]) => new RegExp(r).test(document.getElementById(i).textContent), [id, re.source]);
+
+test('verkeerde tik op Afgehandeld bij een bestelling van gisteren is terug te draaien', async () => {
+  await profiel('Sanne', '7302', 'geen noten'); await bestel('Uitsmijter');
+  await page.clock.fastForward(30 * 36e5);
+  await personeel('orders');
+  await page.click('#o-list button:text-is("Afgehandeld")');
+  await page.clock.fastForward(61000); // het opruimen per minuut mag hem ook niet weghalen
+  await page.click('#o-undo button');
+  assert.match(await tekst('o-list'), /Uitsmijter/);
+  assert.match(await tekst('o-list'), /geen noten/);
+  assert.equal((await db()).queue[0].status, 'nieuw');
+});
+
+test('oude afgehandelde bestelling verdwijnt zodra het beheer dicht is', async () => {
+  await profiel('Sanne', '7302'); await bestel('Uitsmijter');
+  await page.clock.fastForward(30 * 36e5);
+  await personeel('orders'); await page.click('#o-list button:text-is("Afgehandeld")');
+  await page.click('#st-out'); await scherm('welcome');
+  assert.equal((await db()).queue.length, 0);
+});
+
+test('nieuwe bestelling is ook te zien als het personeel op een ander tabblad van Beheer staat', async () => {
+  const p = await keuken();
+  await p.click('.tabs [data-tab="menu"]');
+  await p.fill('#mm-name', 'Wafel'); // half ingevuld: mag niet verdwijnen
+  await page.click('#w-anon'); await bestel('Koffie');
+  await wachtOp(p, 'tab-orders', /1 nieuw/);
+  assert.equal(await p.inputValue('#mm-name'), 'Wafel');
+  await p.click('.tabs [data-tab="orders"]'); await p.click('#o-list button:text-is("In bereiding")');
+  assert.equal(await p.textContent('#tab-orders'), 'Bestellingen');
+});
+
+test('favoriet die intussen op is, verdwijnt ook van het scherm Welkom terug', async () => {
+  await profiel('Sanne', '7302'); await bestel('Koffie', 'Thee');
+  await login('Sanne', '7302'); await scherm('back');
+  const p = await keuken();
+  await p.click('.tabs [data-tab="menu"]'); await p.uncheck('[aria-label="Thee beschikbaar"]');
+  await wachtOp(page, 'b-last', /Thee \(nu niet beschikbaar\)/);
+  assert.doesNotMatch(await tekst('b-fav'), /Thee/);
+});
+
+test('Mijn gegevens loopt mee, en een open vraag over verwijderen blijft staan', async () => {
+  await profiel('Sanne', '7302', 'geen noten'); await bestel('Koffie');
+  await login('Sanne', '7302'); await scherm('back'); await page.click('#b-data'); await page.click('#d-delete');
+  const p = await keuken();
+  await p.click('#o-list button:text-is("Klaar")');
+  await page.waitForFunction(() => document.getElementById('d-kitchen').hidden); // de keuken is klaar, dus die waarschuwing klopt niet meer
+  assert.ok(await page.isVisible('#d-sure'));
+});
+
+test('beheer op slot: de melding noemt hoe lang het nog echt duurt', async () => {
+  await page.click('#w-staff');
+  for (let i = 0; i < 5; i++) { await page.fill('#s-pin', '739154'); await page.click('#s-go'); await page.waitForFunction(() => !document.getElementById('s-go').disabled); }
+  assert.match(await tekst('s-err'), /Wacht nog 15 minuten/);
+  await page.clock.fastForward(14.5 * 6e4); await scherm('welcome');
+  await page.click('#w-staff'); await page.fill('#s-pin', '482915'); await page.click('#s-go');
+  assert.match(await tekst('s-err'), /Wacht nog 1 minuut\./);
+});
+
+test('wie net een profiel maakte en nog niets bestelde, leest geen Welkom terug', async () => {
+  await profiel('Sanne', '7302'); await page.click('#m-cancel'); await scherm('back');
+  assert.equal(await tekst('b-hello'), 'Hallo, Sanne!');
+});
+
+test('dubbele spatie of ander aanhalingsteken in de naam: inloggen lukt gewoon', async () => {
+  await profiel("Anne  d'Arc", '7302'); await bestel('Koffie');
+  await login('anne d\u2019arc', '7302'); await scherm('back');
+});
+
+test('profiel van voor deze versie met een dubbele spatie werkt ook', async () => {
+  await profiel('Anne Marie', '7302'); await bestel('Koffie');
+  await page.evaluate(k => { const d = JSON.parse(localStorage.getItem(k)); d.guests[0].name = 'Anne  Marie'; d.guests[0].key = 'anne  marie'; localStorage.setItem(k, JSON.stringify(d)); }, KEY);
+  await page.reload(); await login('Anne Marie', '7302'); await scherm('back');
+});
+
+test('een naam zonder letters geeft een melding, geen profiel waar je nooit meer in komt', async () => {
+  await vulProfiel('\u0301', '7302');
+  assert.match(await tekst('r-err'), /voornaam/);
+  assert.equal((await db()).guests.length, 0);
+});

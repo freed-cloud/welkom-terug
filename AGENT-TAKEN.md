@@ -36,6 +36,12 @@ Bovenste open taak eerst. Afgevinkt = klaar en in een pull request.
 - [x] De velden voor vaste wensen en de opmerking stonden toe dat de browser eerdere invoer van andere gasten voorstelt.
 - [x] De bestelling verdween na 90 seconden zonder waarschuwing. Nu staat er 15 seconden van tevoren "Ben je er nog?".
 - [x] Profiel verwijderen terwijl de keuken nog bezig is: de wensen ("geen noten") verdwenen daar stil. Nu staat dat erbij, voor de gast en het personeel.
+- [x] Verkeerde tik op Afgehandeld bij een bestelling van langer dan 24 uur geleden: die was meteen voorgoed weg, zonder Zet terug.
+- [x] Wie in Beheer op Menu, Gasten of Instellingen staat, zag niet dat er een bestelling binnenkwam. Nu staat het aantal op het tabblad.
+- [x] Welkom terug en Mijn gegevens liepen niet mee met het andere tabblad. Een favoriet die net op was, gaf na een tik een lege bestelling zonder uitleg.
+- [x] Beheer op slot zei altijd "Wacht 15 minuten", ook als het er nog 1 was.
+- [x] Dubbele spatie of ander aanhalingsteken in de naam: inloggen lukte dan niet.
+- [ ] Twee gasten zonder profiel heten allebei "Gast" bij de keuken, en het scherm zegt "Neem gerust plaats". Het personeel weet dan niet wie wat kreeg. Freddy: een volgnummer tonen aan gast en keuken, of een tafelnummer vragen?
 - [ ] Het beheerscherm sluit na 5 minuten zonder aanraking. Daarna ziet de keuken geen nieuwe bestellingen, zonder melding. Freddy: op het beginscherm "Personeel (2 nieuw)" tonen (zonder namen), of het keukenscherm open laten staan?
 - [ ] De personeelspincode is niet te wijzigen zonder alles te wissen. Freddy: toevoegen?
 - [ ] Profielen van voor deze versie weten niet voor welke termijn de gast toestemming gaf. Daarvoor geldt de ingestelde termijn.
@@ -47,6 +53,8 @@ Bovenste open taak eerst. Afgevinkt = klaar en in een pull request.
 - [x] Lichte teksten waren slecht leesbaar, schermlezers lazen foutmeldingen niet voor, en de knoppen + en - noemden het gerecht niet.
 - [ ] Nakijken op een echte tablet: slaapstand en snel tikken op + (mag niet inzoomen). Hier alleen nagebootst in Chromium.
 - [x] Enter op het schermtoetsenbord deed niets bij instellen, profiel maken en het menu.
+- [x] Wie net een profiel maakte en het menu annuleerde, las "Welkom terug".
+- [ ] Nakijken op een echte iPad: de naamvelden vragen de tablet om namen niet te "verbeteren". Dat is hier niet te testen.
 - [x] Telefoon: het menubeheer liep buiten beeld.
 - [ ] Een gast kan vaste wensen niet zelf aanpassen, alleen het profiel verwijderen en opnieuw maken. Freddy: toevoegen? De AVG geeft gasten recht op correctie.
 - [ ] Roadmap in de README (backend, kassakoppeling, talen, allergenen) zijn nieuwe functies: keuze van Freddy.
